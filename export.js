@@ -49,7 +49,7 @@ const BODY_STYLE = { textColor: 0, lineColor: 0, lineWidth: 0.5, fontSize: 10 };
 
 // Top sheet (same layout as the TOP finance report): PR range and date, then CASH and ONLINE PAYMENT item tallies
 // grouped by category (green bars), all on one page. The font shrinks as needed to keep it to one page.
-const BAND = [155, 194, 230], GREEN = [146, 208, 80], YELLOW = [255, 255, 0];
+const BAND = [155, 194, 230], GREEN = [146, 208, 80], YELLOW = [255, 255, 0], ORANGE = [248, 203, 173]; // ORANGE = split payment rows
 const dashDate = s => String(s).replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, (_, m, d, y) => `${m.padStart(2, "0")}-${d.padStart(2, "0")}-${y}`);
 
 function topSheetRows(s) {
@@ -61,7 +61,7 @@ function topSheetRows(s) {
         add(["ITEM NAME", "QTY", "Selling Price", "Total"], "head");
         categoryGroups(sec).forEach(g => {
             add([g.name, "", "", ""], "cat");
-            g.rows.forEach(r => add([r.desc, qtyText(r.qty), money(r.price), money(r.total)], "item"));
+            g.rows.forEach(r => add([r.desc, qtyText(r.qty), money(r.price), money(r.total)], r.split ? "split" : "item"));
             add(["", "", "", ""], "gap");
         });
         add(["TOTAL", "", "", money(sec.total)], "total");
@@ -94,6 +94,7 @@ function drawTopSheet(doc, s) {
             if (k === "head") { d.cell.styles.fillColor = BAND; d.cell.styles.fontStyle = "bold"; d.cell.styles.halign = d.column.index ? "center" : "left"; }
             if (k === "cat") { d.cell.styles.fillColor = GREEN; d.cell.styles.fontStyle = "bold"; d.cell.styles.halign = "left"; }
             if (k === "total") d.cell.styles.fontStyle = "bold";
+            if (k === "split") d.cell.styles.fillColor = ORANGE;
             if (k === "chan") d.cell.styles.fontStyle = "italic";
             if (k === "gap" && d.row.index > 0 && kinds[d.row.index + 1] === "band") { d.cell.styles.lineWidth = 0; d.cell.styles.fillColor = false; } // space between CASH and ONLINE PAYMENT
         },
@@ -285,7 +286,7 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
         const k = kinds[i];
         if (k === "gap" && kinds[i + 1] === "band") { r += 1; return; } // space between CASH and ONLINE PAYMENT
         const sec = i < kinds.indexOf("band", 1) ? s.cash : s.online;
-        const rawRow = k === "item" ? sec.rows.find(x => x.desc === cells[0] && money(x.price) === cells[2]) : null;
+        const rawRow = k === "item" ? sec.rows.find(x => !x.split && x.desc === cells[0] && money(x.price) === cells[2]) : k === "split" ? sec.rows.find(x => x.split && x.desc === cells[0]) : null;
         const chanRow = k === "chan" ? (s.channels || []).find(x => `   ${x.channel}` === cells[0]) : null;
         const vals = rawRow ? [rawRow.desc, rawRow.qty, rawRow.price, rawRow.total] : k === "total" ? ["TOTAL", "", "", sec.total] : chanRow ? [cells[0], "", "", chanRow.total] : cells;
         vals.forEach((v, j) => {
@@ -293,7 +294,8 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
             c.value = v === "" ? null : v;
             c.border = BORDER;
             c.alignment = { horizontal: k === "head" && j ? "center" : j ? "right" : "left", vertical: "middle" };
-            if (k === "item" && j) c.numFmt = j === 1 ? QTY : NUM;
+            if ((k === "item" || k === "split") && j) c.numFmt = j === 1 ? QTY : NUM;
+            if (k === "split") c.fill = argb(ORANGE);
             if ((k === "total" || k === "chan") && j === 3) c.numFmt = NUM;
             if (k === "chan") c.font = { italic: true };
             if (k === "band" || k === "head") { c.fill = bandFill; c.font = { bold: true, underline: k === "head" }; }

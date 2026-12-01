@@ -168,11 +168,26 @@ assert.equal(one("Dare 2 Share"), "none", "exact names are never treated as shor
     assert.equal(s.firstPr + "-" + s.lastPr, "1-3");
     assert.equal(s.cash.total, 75, "cash: 30 + 45");
     assert.equal(s.online.total, 1065, "online: 1050 + 15");
-    assert.equal(s.cash.rows.find(r => r.desc === "English").qty, 15, "10 + 5 split");
-    assert.equal(s.online.rows.find(r => r.desc === "English").qty, 205);
+    assert.equal(s.cash.rows.find(r => r.desc === "English").qty, 10, "whole quantity only; the divided item is its own row");
+    assert.equal(s.online.rows.find(r => r.desc === "English").qty, 200);
+    const sc = s.cash.rows.filter(r => r.split), so = s.online.rows.filter(r => r.split);
+    assert.equal(sc.length, 1, "one divided item: Tagalog is fully cash, English is split");
+    assert.deepEqual([sc[0].desc, sc[0].qty, sc[0].price, sc[0].total], ["English (Split Payment) PR # 3", 10, 3, 15]);
+    assert.deepEqual([so[0].desc, so[0].qty, so[0].price, so[0].total], ["English (Split Payment) PR # 3", 10, 3, 15]);
+    assert.equal(s.cash.rows.find(r => r.desc === "Tagalog").qty, 10, "fully cash item stays a normal row");
+    assert.equal(s.cash.rows.every(r => Number.isInteger(r.qty)), true, "no fractional quantities");
+    assert.equal(categoryGroups(s.cash).flatMap(g => g.rows).filter(r => r.split).length, 1, "split rows stay in a category");
     assert.equal(s.cash.total + s.online.total, 1140, "nothing lost");
     assert.equal(summaryTSV(s).split("\n")[0], "PR No.: 1-3\t\t\tDate: 8/23/2026 \u2013 8/30/2026");
-    assert.equal(summaryTSV(s).includes("English\t205\t3.00\t615.00"), true, "2-decimal price and total");
+    assert.equal(summaryTSV(s).includes("English\t200\t3.00\t600.00"), true, "2-decimal price and total");
+    assert.equal(summaryTSV(s).includes("English (Split Payment) PR # 3\t10\t3.00\t15.00"), true, "split rows copy as plain text");
+}
+{ // 1,300 paid as 1,000 cash + 300 online
+    const e = { id: "pr_9", pr: 9, date: "2026-08-23", buyer: "A", mop: "Split", items: [{ desc: "GLC Graduation Fee", qty: 1, price: 1300 }], payments: [{ method: "Cash", amount: 1000 }, { method: "Online Payment", channel: "GCash", ref: "1", amount: 300 }] };
+    const s = bookletSummary([e]);
+    assert.deepEqual(s.cash.rows.map(r => [r.qty, r.price, r.total, !!r.split]), [[1, 1300, 1000, true]]);
+    assert.deepEqual(s.online.rows.map(r => [r.qty, r.price, r.total, !!r.split]), [[1, 1300, 300, true]]);
+    assert.equal(s.cash.total, 1000); assert.equal(s.online.total, 300);
 }
 assert.equal(compressRanges([42750,42746,42747,42748,42703]), "42703, 42746-42748, 42750");
 { const m = markSummary([{ pr: 42703, status: "void" }, { pr: 42749, status: "unused" }, { pr: 42750, status: "unused" }, { pr: 42801, status: "void" }], 42701);

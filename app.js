@@ -2847,17 +2847,17 @@ function receiptPaperHtml(e) {
     const allCash = pays.every(p => !p.method || p.method === "Cash");
     const named = (e.buyer || "").trim() && !/^an+onymous$/i.test(e.buyer.trim());
     const onlineLabel = chanNames ? `Online Payment (${chanNames})` : "Online Payment";
-    const regName = allCash ? `Cash - ${e.buyer || "Anonymous"}` : named ? `${onlineLabel} - ${e.buyer.trim()}` : onlineLabel;
+    const cashPays = pays.filter(p => !p.method || p.method === "Cash");
+    const splitPay = cashPays.length > 0 && !allCash;
+    const onlineName = (splitPay ? "Cash + " : "") + onlineLabel;
+    const regName = allCash ? `Cash - ${e.buyer || "Anonymous"}` : named ? `${onlineName} - ${e.buyer.trim()}` : onlineName;
+    const cashLines = splitPay ? cashPays.map(p => `<div class="pp-invoice"><span class="ink fill">Cash (${money(p.amount)})</span></div>`).join("") : "";
     const lines = rows.map(r => `<div class="pp-row"><span class="ink">${esc(r.text)}</span><span class="ink amt">${esc(r.amt)}</span></div>`).join("");
 
     return `
     <div class="paper" aria-label="Replica of the provisional receipt">
         <div class="pp-head">
-            <div class="pp-logo">ccf</div>
-            <div class="pp-org">
-                <div class="pp-name">CHRIST'S COMMISSION FOUNDATION, INC.</div>
-                <div class="pp-addr">CCF Center, Ortigas East, Ortigas Avenue Corner C5 Road,<br>Brgy. Ugong Pasig City, Metro Manila, 1604<br>NON VAT Reg. TIN: 000-092-507-00000</div>
-            </div>
+            
             <div class="pp-title">
                 <div class="pp-pr">PROVISIONAL RECEIPT</div>
                 <div class="pp-no">N<sup>o</sup> <span>${esc(e.pr)}</span></div>
@@ -2882,6 +2882,7 @@ function receiptPaperHtml(e) {
             </div>
             <div class="pp-mid">
                 <div class="pp-invoice">Invoice Reference No. <span class="ink fill">${esc(invoiceRef)}</span></div>
+                ${cashLines}
             </div>
             <div class="pp-by">
                 <div class="pp-sign">By:</div>
@@ -3076,7 +3077,7 @@ onSnapshot(cashCountsCol, snap => {
 function cashCountHtml(start, expected) {
     const saved = loadCashCount(start);
     const rows = DENOMS.map(d => `
-        <tr><td>${money(d.value)} <span class="cc-kind">${d.label.split(" ")[1]}</span></td>
+        <tr><td>${money(d.value)}</td>
             <td class="num"><input type="number" class="cc-in" ${locks.includes(start) ? "disabled" : ""} data-denom="${d.key}" min="0" step="1" inputmode="numeric" value="${saved[d.key] || ""}" placeholder="0" aria-label="${esc(d.label)} count"></td>
             <td class="num cc-amt">${money((Number(saved[d.key]) || 0) * d.value)}</td></tr>`).join("");
     const counted = DENOMS.reduce((s, d) => round2(s + (Number(saved[d.key]) || 0) * d.value), 0);
@@ -3097,7 +3098,7 @@ function cashCountHtml(start, expected) {
         </table>`;
 }
 function ccMessage(any, diff) {
-    return !any ? "Enter how many of each bill and coin you counted."
+    return !any ? "Enter how many of each denomination you counted."
         : diff === 0 ? "Balanced. The money matches the PRs."
         : diff > 0 ? `Over by ${peso(diff)}` : `Short by ${peso(-diff)}`;
 }
@@ -3150,7 +3151,7 @@ function summaryHtml(bookEntries) {
                 <tr><th colspan="4" class="rs-title">${title}</th></tr>
                 <tr><th>Item</th><th class="num">QTY</th><th class="num">Selling Price</th><th class="num">Total</th></tr>
             </thead>
-            <tbody>${sec.rows.length ? sec.rows.map(r => `<tr><td>${itemNameHtml(r.desc)}</td><td class="num">${qty(r.qty)}</td><td class="num">${money(r.price)}</td><td class="num">${money(r.total)}</td></tr>`).join("")
+            <tbody>${sec.rows.length ? sec.rows.map(r => `<tr${r.split ? ' class="split-row"' : ""}><td>${itemNameHtml(r.baseDesc || r.desc)}${r.split ? esc(r.desc.slice(r.baseDesc.length)) : ""}</td><td class="num">${qty(r.qty)}</td><td class="num">${money(r.price)}</td><td class="num">${money(r.total)}</td></tr>`).join("")
                 : `<tr><td colspan="4" class="rs-none">None</td></tr>`}</tbody>
             <tfoot><tr><td colspan="3">TOTAL</td><td class="num">${money(sec.total)}</td></tr>${cls === "online" ? (s.channels || []).map(c => `<tr class="rs-chan"><td colspan="3">&nbsp;&nbsp;${esc(c.channel)}</td><td class="num">${money(c.total)}</td></tr>`).join("") : ""}</tfoot>
         </table>`;
@@ -3169,7 +3170,7 @@ async function exportBooklet(kind) {
     const bookEntries = entries.filter(e => bookletStart(e.pr) === rv.start);
     const s = { ...bookletSummary(bookEntries), ...markSummary(marks, rv.start), firstPr: rv.start, lastPr: rv.start + BOOKLET_SIZE - 1 };
     const saved = loadCashCount(rv.start);
-    const counts = DENOMS.map(d => { const count = Number(saved[d.key]) || 0; return { value: d.value, kind: d.label.split(" ")[1], count, amount: round2(count * d.value) }; });
+    const counts = DENOMS.map(d => { const count = Number(saved[d.key]) || 0; return { value: d.value, kind: "", count, amount: round2(count * d.value) }; });
     // The view tab must be opened right on the click, before the async work, or popup blockers stop it.
     const win = kind === "viewpdf" ? window.open("", "_blank") : null;
     if (win) win.document.write("<title>PR Booklet</title><p style='font-family:sans-serif'>Preparing PDF...</p>");

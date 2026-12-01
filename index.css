@@ -370,7 +370,7 @@ td.pr-no { font-weight: 600; }
 
 /* Replica of the yellow CCF Provisional Receipt */
 .paper {
-    --paper: #f5e27a; --teal: #2b8a86; --ink: #1b3a8f; --red: #c62828;
+    --paper: #f5e27a; --teal: #2b8a86; --ink: #000; --red: #c62828;
     position: relative;
     background: linear-gradient(135deg, #f8e888 0%, #f3df73 55%, #efd964 100%);
     color: #1f3b3a;
@@ -382,15 +382,8 @@ td.pr-no { font-weight: 600; }
     width: 780px; flex: none; margin: 0 auto;
     color-scheme: light;
 }
-.paper .ink { font-family: 'Caveat', 'Segoe Script', cursive; font-weight: 700; font-size: 1.35rem; color: var(--ink); line-height: 1.1; }
-.pp-head { display: grid; grid-template-columns: auto 1fr auto; gap: 0.9rem; align-items: start; }
-.pp-logo {
-    width: 64px; height: 64px; border-radius: 50%; border: 4px solid var(--teal);
-    display: flex; align-items: center; justify-content: center;
-    font-family: Arial, sans-serif; font-weight: 800; font-size: 1.35rem; color: var(--teal); letter-spacing: -0.04em;
-}
-.pp-name { font-size: 1.25rem; font-weight: 700; color: var(--teal); letter-spacing: 0.01em; }
-.pp-addr { font-size: 0.72rem; color: #2a4f4d; line-height: 1.35; margin-top: 0.15rem; }
+.paper .ink { font-family: Arial, Helvetica, sans-serif; font-style: normal; font-weight: 800; font-size: 1.25rem; color: #000; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pp-head { display: flex; justify-content: flex-end; align-items: flex-start; }
 .pp-title { text-align: right; }
 .pp-pr { font-family: Arial, sans-serif; font-weight: 800; font-style: italic; font-size: 0.95rem; color: var(--teal); }
 .pp-no { font-size: 1.6rem; font-weight: 700; color: var(--red); margin-top: 0.15rem; }
@@ -418,7 +411,8 @@ td.pr-no { font-weight: 600; }
     background: #fbf0a8; border: 1px solid #1f6b68; color: var(--ink); font-weight: 900; font-size: 0.8rem;
 }
 .pp-pay-row { background: #f1e07a; color: #1f3b3a; border-top: 1px solid #1f6b68; padding: 0.2rem 0.5rem; min-height: 1.75rem; display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
-.pp-pay-row .ink { font-size: 1.05rem; }
+.pp-pay-row .ink { font-size: 0.95rem; }
+.paper .pp-invoice .ink { font-size: 0.95rem; }
 .pp-mid { font-family: Arial, sans-serif; font-size: 0.72rem; }
 .pp-invoice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem; }
 .pp-invoice .fill { flex: 1; min-width: 6rem; border-bottom: 1px solid #5a6b5a; min-height: 1.4rem; }
@@ -579,9 +573,6 @@ tr.mark-row.void td.pr-no { text-decoration: line-through; }
 
 /* Receipt proportions: 7 in wide x 5.5 in tall (aspect-ratio never clips; it only grows if a PR has many items) */
 .paper { aspect-ratio: 7 / 5.5; box-sizing: border-box; display: flex; flex-direction: column; padding: 0.7rem 1.2rem 0.5rem; }
-.pp-logo { width: 54px; height: 54px; font-size: 1.15rem; border-width: 3px; }
-.pp-name { font-size: 1.15rem; }
-.pp-addr { font-size: 0.68rem; line-height: 1.25; margin-top: 0; }
 .pp-no { font-size: 1.4rem; margin-top: 0; }
 .pp-date { margin: 0.1rem 0 0.2rem; }
 .pp-bar { margin: 0.2rem 0; padding: 0.1rem 0.6rem; }
@@ -589,7 +580,7 @@ tr.mark-row.void td.pr-no { text-decoration: line-through; }
 .pp-field .fill { min-height: 1.3rem; }
 .pp-desc { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
 .pp-row { flex: 1 1 0; min-height: 1.25rem; }
-.paper .ink { font-size: 1.2rem; }
+.paper .ink { font-size: 1.1rem; }
 .pp-total .amt { min-height: 1.7rem; }
 .pp-bottom { margin-top: 0.4rem; }
 .pp-pay-row { min-height: 1.35rem; padding: 0.1rem 0.5rem; }
@@ -616,7 +607,6 @@ tr.mark-row.void td.pr-no { text-decoration: line-through; }
 .rs-none { color: var(--color-text-light); text-align: center; }
 
 .cc-table td { padding: 0.12rem 0.6rem; }
-.cc-kind { font-size: 0.72rem; color: var(--color-text-light); text-transform: uppercase; margin-left: 0.2rem; }
 .cc-in { width: 5.2rem; text-align: right; font: inherit; padding: 0.15rem 0.4rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-bg-surface); color: var(--color-text-main); }
 .cc-table tfoot .cc-expect td { font-weight: 500; border-top: 0; border-bottom: 0; color: var(--color-text-muted); }
 .cc-table tfoot .cc-diff td { border: 0; font-weight: 700; text-align: center; padding: 0.4rem; }
@@ -1166,3 +1156,7 @@ tr.row-flash > td { animation: rowflash 2.5s ease-out; }
 
 /* --- Verification time --- */
 .bk-time { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 0.8rem; font-weight: 600; color: var(--color-text-muted); }
+
+/* Split payment rows in the booklet summary */
+.rs-table tr.split-row td { background: #f8cbad; color: #1f1f1f; }
+[data-theme="dark"] .rs-table tr.split-row td { background: rgba(248, 150, 90, 0.28); color: inherit; }

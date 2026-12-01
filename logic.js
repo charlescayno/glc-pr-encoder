@@ -556,6 +556,7 @@ export function bookletSummary(entries) {
         cur.qty = Math.round((cur.qty + qty) * 100) / 100;
         m.set(key, cur);
     };
+    const splits = { cash: [], online: [] }; // items divided between cash and online: shown as their own row, never as fractional quantities
     for (const e of sorted) {
         const pays = Array.isArray(e.payments) && e.payments.length ? e.payments : null;
         if (!pays) {
@@ -568,22 +569,27 @@ export function bookletSummary(entries) {
             const lineTotal = round2(i.qty * i.price);
             const takeCash = Math.min(lineTotal, cashLeft);
             cashLeft = round2(cashLeft - takeCash);
-            const cashQty = i.price > 0 ? Math.round((takeCash / i.price) * 100) / 100 : 0;
-            add('cash', i.desc, i.price, cashQty);
-            add('online', i.desc, i.price, Math.round((i.qty - cashQty) * 100) / 100);
+            if (takeCash <= 0) add('online', i.desc, i.price, i.qty);
+            else if (takeCash >= lineTotal) add('cash', i.desc, i.price, i.qty);
+            else {
+                const row = { split: true, pr: Number(e.pr), baseDesc: i.desc, desc: `${i.desc} (Split Payment) PR # ${e.pr}`, qty: i.qty, price: i.price };
+                splits.cash.push({ ...row, total: takeCash });
+                splits.online.push({ ...row, total: round2(lineTotal - takeCash) });
+            }
         }
     }
-    const finish = m => {
+    const finish = (m, split) => {
         const rows = [...m.values()].sort((a, b) => a.desc.localeCompare(b.desc) || a.price - b.price)
             .map(r => ({ ...r, total: round2(r.qty * r.price) }));
+        rows.push(...split.sort((a, b) => a.pr - b.pr));
         return { rows, total: round2(rows.reduce((s, r) => s + r.total, 0)) };
     };
     const prs = sorted.map(e => Number(e.pr));
     const dates = sorted.map(e => e.date).filter(Boolean).sort();
     const md = iso => { const [y, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}/${y}`; };
     return {
-        cash: finish(sections.cash),
-        online: finish(sections.online),
+        cash: finish(sections.cash, splits.cash),
+        online: finish(sections.online, splits.online),
         channels: SHOW_CHANNEL_TOTALS ? channelTotals(entries) : [],
         firstPr: prs.length ? Math.min(...prs) : null,
         lastPr: prs.length ? Math.max(...prs) : null,
@@ -872,8 +878,8 @@ export function categoryGroups(sec) {
     const order = desc => { const d = sheetDescFor(desc); const i = d ? SHEET_ROWS.findIndex(r => r.desc === d) : -1; return i < 0 ? 9999 : i; };
     return REPORT_GROUPS.map(name => ({
         name,
-        rows: sec.rows.filter(r => reportGroup(r.desc) === name)
-            .sort((a, b) => order(a.desc) - order(b.desc) || a.desc.localeCompare(b.desc) || a.price - b.price),
+        rows: sec.rows.filter(r => reportGroup(r.baseDesc || r.desc) === name)
+            .sort((a, b) => !!a.split - !!b.split || (a.split ? a.pr - b.pr : order(a.desc) - order(b.desc) || a.desc.localeCompare(b.desc) || a.price - b.price)),
     })).filter(g => g.rows.length);
 }
 // ---- Analytics -----------------------------------------------------------------------------
