@@ -3,3 +3,5 @@ tutorial/*.txt
 video/
 
 backups/
+.vercel
+.env*
