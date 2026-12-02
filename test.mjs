@@ -182,6 +182,13 @@ assert.equal(one("Dare 2 Share"), "none", "exact names are never treated as shor
     assert.equal(summaryTSV(s).includes("English\t200\t3.00\t600.00"), true, "2-decimal price and total");
     assert.equal(summaryTSV(s).includes("English (Split Payment) PR # 3\t10\t3.00\t15.00"), true, "split rows copy as plain text");
 }
+{ // cash remarks: first row of the PR only; payment text unchanged
+    const e = { id: "pr_5", pr: 5, date: "2026-08-23", buyer: "A", mop: "Cash", mopRef: "", remarks: " Paid in advance ", items: [{ desc: "English", qty: 1, price: 3 }, { desc: "Tagalog", qty: 1, price: 3 }] };
+    const rows = flatten([e]);
+    assert.deepEqual(rows.map(r => r.remarks), ["Paid in advance", ""], "remark on the first row only, trimmed");
+    assert.equal(rows[0].mop, "Cash", "mop text is not changed (copy and import rely on it)");
+    assert.equal(flatten([{ ...e, remarks: undefined }])[0].remarks, "", "no remark means empty");
+}
 { // 1,300 paid as 1,000 cash + 300 online
     const e = { id: "pr_9", pr: 9, date: "2026-08-23", buyer: "A", mop: "Split", items: [{ desc: "GLC Graduation Fee", qty: 1, price: 1300 }], payments: [{ method: "Cash", amount: 1000 }, { method: "Online Payment", channel: "GCash", ref: "1", amount: 300 }] };
     const s = bookletSummary([e]);
@@ -357,7 +364,7 @@ if (typeof process !== "undefined" && process.versions && process.versions.node)
     const vm = await import("node:vm");
     const ExcelJS = createRequire(import.meta.url)("./vendor/exceljs.min.js");
     const es = [
-        { id: "pr_55801", pr: 55801, date: "2026-10-04", buyer: "Pinky Palaguittu", mop: "Cash", mopRef: "", items: [{ desc: "Real Talk", qty: 3, price: 25 }, { desc: "Accountability Card", qty: 10, price: 2 }] },
+        { id: "pr_55801", pr: 55801, date: "2026-10-04", buyer: "Pinky Palaguittu", mop: "Cash", mopRef: "", remarks: "Paid in advance", items: [{ desc: "Real Talk", qty: 3, price: 25 }, { desc: "Accountability Card", qty: 10, price: 2 }] },
         { id: "pr_55803", pr: 55803, date: "2026-10-04", buyer: "Gerry T. Torreja", mop: "Invoice", mopRef: "689746", items: [{ desc: "Real Talk", qty: 2, price: 25 }] },
     ];
     const mk = [{ pr: 55802, status: "unused" }, { pr: 55804, status: "void" }];
@@ -385,6 +392,9 @@ if (typeof process !== "undefined" && process.versions && process.versions.node)
     const back = parseSheet(pasted);
     assert.equal(back.entries.map(e => e.pr + e.buyer + e.items.length + e.mop).join(","), "55801Pinky Palaguittu2Cash,55803Gerry T. Torreja1Invoice", "receipts round-trip");
     assert.equal(back.marks.map(m => m.pr + m.status).join(","), "55802unused,55804void", "marks round-trip");
+    assert.equal(cell(rowOf(55801), 9), "Remarks: Paid in advance", "cash remark sits in the MOP column, first row only");
+    assert.equal(cell(body.find(r => cell(r, 4) === "Accountability Card"), 9), "", "not repeated on the next item row");
+    assert.equal(back.entries[0].remarks + "|" + back.entries[0].mop, "Paid in advance|Cash", "remark round-trips and does not turn the receipt into an online payment");
     assert.equal(back.skipped.length + "|" + back.warnings.length, "0|0", "nothing skipped or flagged");
 
     // PDF: the same rows (the text is stored uncompressed, so it can be searched).
@@ -395,6 +405,7 @@ if (typeof process !== "undefined" && process.versions && process.versions.node)
     assert.equal(raw.includes("(VOID)") && raw.includes("(Cancelled sheet, no sale)"), true, "PDF has the void row");
     assert.equal(raw.includes("NOT USED: 55802"), false, "PDF has no NOT USED note under the table");
     assert.equal(raw.includes("(VOID: 55804)"), true, "PDF keeps the VOID note");
+    assert.equal(raw.includes("(Remarks: Paid in advance)"), true, "PDF shows the cash remark");
     delete globalThis.window; delete globalThis.document;
     // buyer autocomplete
 {

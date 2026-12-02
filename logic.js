@@ -343,6 +343,7 @@ export function flatten(entries) {
                 total,
                 grand,
                 mop: mopText(e),
+                remarks: idx === 0 ? String(e.remarks || '').trim() : '',
             });
         });
     }
@@ -498,7 +499,9 @@ export function parseSheet(text) {
             warnings.push(`PR ${cur.pr}, ${desc}: sheet total ${lineTotal.toFixed(2)}, but qty x price is ${round2(q * p).toFixed(2)}`);
         }
         cur.items.push({ desc, qty: q, price: p });
-        if (mop && cur.mop === 'Cash' && !cur.payments) {
+        const rm = /^remarks?\s*:\s*(.+)$/i.exec(mop || ''); // a cash remark written by the export ("Remarks: Paid in advance"), not a payment type
+        if (rm) { if (!cur.remarks) cur.remarks = rm[1].trim(); }
+        else if (mop && cur.mop === 'Cash' && !cur.payments) {
             const split = parseSplit(mop);
             if (split) { cur.mop = 'Split'; cur.mopRef = ''; cur.payments = split; }
             else {

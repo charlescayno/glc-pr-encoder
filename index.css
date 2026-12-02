@@ -413,6 +413,7 @@ td.pr-no { font-weight: 600; }
 .pp-pay-row { background: #f1e07a; color: #1f3b3a; border-top: 1px solid #1f6b68; padding: 0.2rem 0.5rem; min-height: 1.75rem; display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
 .pp-pay-row .ink { font-size: 0.95rem; }
 .paper .pp-invoice .ink { font-size: 0.95rem; }
+.pp-remarks { margin-top: 0.25rem; }
 .pp-mid { font-family: Arial, sans-serif; font-size: 0.72rem; }
 .pp-invoice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem; }
 .pp-invoice .fill { flex: 1; min-width: 6rem; border-bottom: 1px solid #5a6b5a; min-height: 1.4rem; }

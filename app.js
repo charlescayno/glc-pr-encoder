@@ -751,7 +751,7 @@ function toggleSplit(on) {
     else if ($("fMop").value === "Split") $("fMop").value = "Cash";
     if (on) {
         $("refField").classList.add("hidden");
-        $("fRef").value = ""; $("bankField").classList.add("hidden"); $("fBank").value = "";
+        $("fRef").value = ""; $("fRemarks").value = ""; $("bankField").classList.add("hidden"); $("fBank").value = "";
         $("sCash").value = ""; $("sOnline").value = ""; $("sRef").value = ""; $("sBank").value = "";
         splitAnchor = "cash";
         updateSplitRefLabel();
@@ -838,6 +838,7 @@ function resetForm() {
     $("fBuyer").value = "Anonymous";
     $("fMop").value = "Cash";
     $("fRef").value = "";
+    $("fRemarks").value = "";
     setChannel($("fChannel"), $("fChannelNew"), ""); setChannel($("sChannel"), $("sChannelNew"), "");
     toggleSplit(false);
     $("sMethod").value = "Online Payment";
@@ -878,6 +879,7 @@ function startEdit(id) {
         $("fMop").value = lg.method;
         $("fRef").value = e.mopRef || ""; $("fBank").value = e.mopBank || "";
         updateRefField();
+        $("fRemarks").value = lg.method === "Cash" ? (e.remarks || "") : "";
         setChannel($("fChannel"), $("fChannelNew"), lg.channel);
     }
     $("itemsList").innerHTML = "";
@@ -912,6 +914,9 @@ function updateRefField() {
     $("refLabel").textContent = v === "Others" ? "Please specify" : v === "Cheque" ? "Cheque No." : "Reference No.";
     $("fRef").placeholder = v === "Others" ? "Please specify" : "e.g. 689746";
     if (!show) $("fRef").value = "";
+    const cashOnly = v === "Cash" && !splitOn; // Notes / Remarks are for cash receipts only
+    $("remarksField").classList.toggle("hidden", !cashOnly);
+    if (!cashOnly) $("fRemarks").value = "";
     const chan = v === "Online Payment";
     $("channelField").classList.toggle("hidden", !chan);
     if (!chan) setChannel($("fChannel"), $("fChannelNew"), "");
@@ -1215,6 +1220,7 @@ $("prForm").addEventListener("submit", async ev => {
         items: items.map(({ desc, qty, price }) => ({ desc, qty, price })),
         updatedAt: Date.now()
     };
+    if (entry.mop === "Cash" && !splitOn) { const rm = $("fRemarks").value.trim(); if (rm) entry.remarks = rm; }
     if (entry.mop === "Online Payment") { const ch = readChannel($("fChannel"), $("fChannelNew")); if (ch) entry.mopChannel = ch; }
     if (splitOn) {
         const total = entryTotal(entry);
@@ -2843,6 +2849,11 @@ function receiptPaperHtml(e) {
 
     const rows = e.items.map(i => ({ text: `${i.desc} - ${i.qty}`, amt: money(round2(i.qty * i.price)) }));
     while (rows.length < 6) rows.push({ text: "", amt: "" });
+    const remark = (e.remarks || "").trim();
+    if (remark) { // note on the first blank row after the items, but never above the last two rows; one extra row when the items fill the receipt
+        const at = Math.max(e.items.length, 4);
+        rows[at] = { text: `Note: ${remark}`, amt: "" };
+    }
     // Registered name on the paper: any non-cash payment (invoice, GCash, bank...) reads "Online Payment".
     const allCash = pays.every(p => !p.method || p.method === "Cash");
     const named = (e.buyer || "").trim() && !/^an+onymous$/i.test(e.buyer.trim());
@@ -2883,6 +2894,7 @@ function receiptPaperHtml(e) {
             <div class="pp-mid">
                 <div class="pp-invoice">Invoice Reference No. <span class="ink fill">${esc(invoiceRef)}</span></div>
                 ${cashLines}
+                ${remark ? `<div class="pp-invoice pp-remarks">Remarks: <span class="ink fill">${esc(remark)}</span></div>` : ""}
             </div>
             <div class="pp-by">
                 <div class="pp-sign">By:</div>
