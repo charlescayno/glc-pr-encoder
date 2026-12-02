@@ -1,4 +1,4 @@
-const CACHE_NAME = 'glc-pr-encoder-v67';
+const CACHE_NAME = 'glc-pr-encoder-v68';
 const PRECACHE_ASSETS = [
   './',
   './index.html',

@@ -1,6 +1,14 @@
 // Booklet exports: TOP Sheet PDF, PR Booklet Summary PDF and XLSX. Libraries are bundled in ./vendor and load on demand (cached for offline use).
 import { flatten, money, round2, itemColor, categoryGroups, withMarks, markLabel } from "./logic.js";
 
+// Last column of the booklet log: payment text for online / split receipts; cash receipts show their remark instead. A split PR's remark is a second line.
+const isSplitEntry = e => Array.isArray(e.payments) && e.payments.length > 0;
+const cashLike = r => !r.mop || r.mop === "Cash";
+function mopCell(r) {
+    if (!r.first) return "";
+    if (cashLike(r)) return r.remarks ? `Remarks: ${r.remarks}` : "";
+    return r.remarks && isSplitEntry(r.entry) ? `${r.mop}\nRemarks: ${r.remarks}` : r.mop;
+}
 // Receipt rows plus a row for every void / not-used PR number of the booklet, in PR order (s.void / s.unused come from markSummary).
 function bookletRows(s, bookEntries) {
     const marks = [...(s.void || []).map(pr => ({ pr, status: "void" })), ...(s.unused || []).map(pr => ({ pr, status: "unused" }))];
@@ -151,7 +159,7 @@ function drawBookletSummary(doc, s, bookEntries, counts, preparedBy) {
     const online = rows.map(r => !r.mark && !!r.mop && r.mop.trim().toLowerCase() !== "cash");
     const body = rows.map(r => {
         if (r.mark) return markCells(r);
-        const mop = r.first && r.mop && r.mop !== "Cash" ? r.mop : (r.first && r.remarks && (!r.mop || r.mop === "Cash") ? `Remarks: ${r.remarks}` : "");
+        const mop = mopCell(r);
         return [r.first ? mdy(r.entry.date) : "", r.first ? r.pr : "", r.first ? r.buyer : "", r.desc, qtyText(r.qty), money(r.price), money(r.total), money(r.grand), mop];
     });
     doc.autoTable({
@@ -166,7 +174,7 @@ function drawBookletSummary(doc, s, bookEntries, counts, preparedBy) {
             if (d.section === "body" && rows[d.row.index].mark) { d.cell.styles.fontStyle = "italic"; d.cell.styles.textColor = [90, 100, 115]; d.cell.styles.fillColor = [240, 240, 240]; return; }
             colorItem(d, 3);
             if (d.section === "body" && online[d.row.index]) d.cell.styles.fillColor = [189, 215, 255];
-            if (d.section === "body" && d.column.index === 8 && rows[d.row.index].remarks && !online[d.row.index]) d.cell.styles.fontStyle = "italic"; // cash remark
+            if (d.section === "body" && d.column.index === 8 && rows[d.row.index].first && rows[d.row.index].remarks && !online[d.row.index]) d.cell.styles.fontStyle = "italic"; // cash remark
         },
     });
     // "NOTHING FOLLOWS" sits right under the last row, with Cash Sales / Online Payment / Total Sales right after it.
@@ -311,7 +319,7 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
     bk.columns = [{ width: 12 }, { width: 12 }, { width: 16 }, { width: 24 }, { width: 8 }, { width: 13 }, { width: 13 }, { width: 14 }, { width: 40 }];
     const rows = bookletRows(s, bookEntries);
     const body = rows.map(x => x.mark ? markCells(x) : [x.first ? mdy(x.entry.date) : "", x.first ? x.pr : "", x.first ? x.buyer : "", x.desc, x.qty, x.price, x.total, x.grand,
-        x.first && x.mop && x.mop !== "Cash" ? x.mop : (x.first && x.remarks && (!x.mop || x.mop === "Cash") ? `Remarks: ${x.remarks}` : "")]);
+        mopCell(x)]);
     // Invoice / online payment receipts are highlighted blue, on every item row of the receipt.
     const fills = rows.map(x => x.mark ? GREY : (!!x.mop && x.mop.trim().toLowerCase() !== "cash") ? BLUE : null);
     r = writeTable(bk, 1, 1, ["DATE", "PR NUMBER", "BUYER", "SOLD ITEMS", "QTY", "UNIT PRICE", "TOTAL", "GRAND TOTAL", ""], body, null,
@@ -319,7 +327,7 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
     rows.forEach((x, i) => {
         if (x.mark) return;
         colorItemCell(bk.getCell(2 + i, 4), x.desc);
-        if (x.remarks && (!x.mop || x.mop === "Cash")) { const c = bk.getCell(2 + i, 9); c.font = { italic: true }; c.alignment = { ...(c.alignment || {}), wrapText: true, vertical: "middle" }; } // cash remark
+        if (x.first && x.remarks && (cashLike(x) || isSplitEntry(x.entry))) { const c = bk.getCell(2 + i, 9); if (cashLike(x)) c.font = { italic: true }; c.alignment = { ...(c.alignment || {}), wrapText: true, vertical: "middle" }; } // remark (cash: italic; split: second line)
     });
     bk.getCell(r, 1).value = "*** NOTHING FOLLOWS ***";
     bk.mergeCells(r, 1, r, 9);

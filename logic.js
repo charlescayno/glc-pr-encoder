@@ -452,6 +452,24 @@ const unquoteCell = s => /^".*"$/.test(s) ? s.slice(1, -1).replace(/""/g, '"') :
 // Parse rows pasted from the spreadsheet (tab separated, same columns as the output table).
 // Rows without a PR number continue the previous receipt. Totals and header rows are ignored.
 // VOID / NOT USED rows come back in "marks". Dates: MM-DD-YYYY, MM/DD/YYYY or YYYY-MM-DD.
+// A copied Excel cell can hold a line break (it arrives in "..."). Join those breaks into one row, marked with \u00a6,
+// so a split PR's "payment text <newline> Remarks: note" stays one cell. Unbalanced quotes: the text is left as it was.
+function joinQuotedBreaks(text) {
+    let out = '', inQ = false, cellStart = true;
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (inQ) {
+            if (ch === '"') { if (text[i + 1] === '"') { out += '""'; i++; continue; } inQ = false; out += ch; continue; }
+            if (ch === '\r') continue;
+            out += ch === '\n' ? '\u00a6' : ch;
+            continue;
+        }
+        if (ch === '"' && cellStart) { inQ = true; out += ch; cellStart = false; continue; }
+        out += ch;
+        cellStart = ch === '\t' || ch === '\n';
+    }
+    return inQ ? text : out;
+}
 export function parseSheet(text) {
     const out = [];
     const marks = [];
@@ -465,11 +483,12 @@ export function parseSheet(text) {
         m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(d || '');
         return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
     };
-    for (const raw of String(text || '').split(/\r?\n/)) {
+    for (const raw of joinQuotedBreaks(String(text || '')).split(/\r?\n/)) {
         if (!raw.trim()) continue;
         const c = raw.split('\t').map(s => unquoteCell(s.trim()));
         if (/^date$/i.test(c[0]) || /pr\s*number/i.test(c[1] || '')) continue;
-        const [d, pr, buyer, desc, qty, price, , , mop] = c;
+        const [d, pr, buyer, desc, qty, price, , , mopRaw] = c;
+        let mop = mopRaw;
         // The tag is in the items column (copy / CSV) or in the buyer column (PDF / Excel export, where there is no date).
         const tag = /^(void|not\s*used|unused)$/i;
         const word = tag.test(desc || '') ? desc : (!parseDate(d) && tag.test(buyer || '')) ? buyer : '';
@@ -499,6 +518,8 @@ export function parseSheet(text) {
             warnings.push(`PR ${cur.pr}, ${desc}: sheet total ${lineTotal.toFixed(2)}, but qty x price is ${round2(q * p).toFixed(2)}`);
         }
         cur.items.push({ desc, qty: q, price: p });
+        const sp = /^(.*?)\s*\u00a6\s*remarks?\s*:\s*(.+)$/i.exec(mop || ''); // split PR: payment text, then its remark
+        if (sp) { mop = sp[1]; if (!cur.remarks) cur.remarks = sp[2].trim(); }
         const rm = /^remarks?\s*:\s*(.+)$/i.exec(mop || ''); // a cash remark written by the export ("Remarks: Paid in advance"), not a payment type
         if (rm) { if (!cur.remarks) cur.remarks = rm[1].trim(); }
         else if (mop && cur.mop === 'Cash' && !cur.payments) {
@@ -956,6 +977,7 @@ export function diffEntries(a, b) {
     f('Date', a.date, b.date);
     f('Buyer', a.buyer, b.buyer);
     f('Payment', mopText(a), mopText(b));
+    f('Remarks', a.remarks, b.remarks);
     const key = i => `${i.desc}`;
     const am = new Map((a.items || []).map(i => [key(i), i]));
     const bm = new Map((b.items || []).map(i => [key(i), i]));

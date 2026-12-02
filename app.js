@@ -751,7 +751,7 @@ function toggleSplit(on) {
     else if ($("fMop").value === "Split") $("fMop").value = "Cash";
     if (on) {
         $("refField").classList.add("hidden");
-        $("fRef").value = ""; $("fRemarks").value = ""; $("bankField").classList.add("hidden"); $("fBank").value = "";
+        $("fRef").value = ""; $("bankField").classList.add("hidden"); $("fBank").value = "";
         $("sCash").value = ""; $("sOnline").value = ""; $("sRef").value = ""; $("sBank").value = "";
         splitAnchor = "cash";
         updateSplitRefLabel();
@@ -888,6 +888,7 @@ function startEdit(id) {
         const cashPay = e.payments.find(p => p.method === "Cash");
         const onlinePay = e.payments.find(p => p.method !== "Cash");
         toggleSplit(true);
+        $("fRemarks").value = e.remarks || "";
         $("sCash").value = cashPay ? String(cashPay.amount) : "";
         if (onlinePay) { const lg = modernMop(onlinePay.method, onlinePay.bank, onlinePay.channel); $("sMethod").value = lg.method; $("sRef").value = onlinePay.ref || ""; $("sBank").value = onlinePay.bank || ""; setChannel($("sChannel"), $("sChannelNew"), lg.channel); }
         updateSplitRefLabel();
@@ -914,9 +915,9 @@ function updateRefField() {
     $("refLabel").textContent = v === "Others" ? "Please specify" : v === "Cheque" ? "Cheque No." : "Reference No.";
     $("fRef").placeholder = v === "Others" ? "Please specify" : "e.g. 689746";
     if (!show) $("fRef").value = "";
-    const cashOnly = v === "Cash" && !splitOn; // Notes / Remarks are for cash receipts only
-    $("remarksField").classList.toggle("hidden", !cashOnly);
-    if (!cashOnly) $("fRemarks").value = "";
+    const remarksOn = v === "Cash" || v === "Split"; // Notes / Remarks: receipts with a cash part
+    $("remarksField").classList.toggle("hidden", !remarksOn);
+    if (!remarksOn) $("fRemarks").value = "";
     const chan = v === "Online Payment";
     $("channelField").classList.toggle("hidden", !chan);
     if (!chan) setChannel($("fChannel"), $("fChannelNew"), "");
@@ -1220,7 +1221,7 @@ $("prForm").addEventListener("submit", async ev => {
         items: items.map(({ desc, qty, price }) => ({ desc, qty, price })),
         updatedAt: Date.now()
     };
-    if (entry.mop === "Cash" && !splitOn) { const rm = $("fRemarks").value.trim(); if (rm) entry.remarks = rm; }
+    if (entry.mop === "Cash" || entry.mop === "Split") { const rm = $("fRemarks").value.trim(); if (rm) entry.remarks = rm; }
     if (entry.mop === "Online Payment") { const ch = readChannel($("fChannel"), $("fChannelNew")); if (ch) entry.mopChannel = ch; }
     if (splitOn) {
         const total = entryTotal(entry);

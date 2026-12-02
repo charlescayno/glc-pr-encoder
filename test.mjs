@@ -406,6 +406,31 @@ if (typeof process !== "undefined" && process.versions && process.versions.node)
     assert.equal(raw.includes("NOT USED: 55802"), false, "PDF has no NOT USED note under the table");
     assert.equal(raw.includes("(VOID: 55804)"), true, "PDF keeps the VOID note");
     assert.equal(raw.includes("(Remarks: Paid in advance)"), true, "PDF shows the cash remark");
+    { // split PR with a remark: payment text, then the remark on a second line
+        const sp = { id: "pr_55810", pr: 55810, date: "2026-10-05", buyer: "Ma. Victoria Cabigas", mop: "Split", remarks: "Balance next week",
+            items: [{ desc: "GLC Graduation Fee", qty: 1, price: 1300 }],
+            payments: [{ method: "Cash", amount: 1000 }, { method: "Online Payment", channel: "GCash", ref: "553940", amount: 300 }] };
+        const ses = [sp, { id: "pr_55811", pr: 55811, date: "2026-10-05", buyer: "B", mop: "Cash", items: [{ desc: "Real Talk", qty: 1, price: 25 }] }];
+        const ss = { ...bookletSummary(ses), ...markSummary([], 55801), firstPr: 55801, lastPr: 55850 };
+        assert.equal(flatten([sp])[0].remarks, "Balance next week");
+        assert.equal(flatten([sp])[0].mop, "Cash 1,000.00 + ONLINE PAYMENT - GCash REF # 553940 300.00", "payment text unchanged");
+        const sws = buildSummaryWorkbook(ExcelJS, ss, ses, counts, "Y").getWorksheet("PR Booklet");
+        const mcell = sws.getRow(2).getCell(9).value;
+        assert.equal(mcell, "Cash 1,000.00 + ONLINE PAYMENT - GCash REF # 553940 300.00\nRemarks: Balance next week", "two-line cell in Excel");
+        assert.equal(sws.getRow(2).getCell(9).alignment.wrapText, true);
+        assert.equal(sws.getRow(3).getCell(9).value, "", "a cash PR without remark stays blank");
+        const sraw = (await buildBookletPdf(ss, ses, counts, "Y")).output();
+        assert.equal(sraw.includes("Balance next week"), true, "PDF shows the split remark");
+        // export -> paste (Excel copies a line break inside quotes) -> import
+        const pasted2 = ["10/05/2026", "55810", "Ma. Victoria Cabigas", "GLC Graduation Fee", "1", "1300", "1300", "1300", `"${mcell}"`].join("\t") + "\n" + ["10/05/2026", "55811", "B", "Real Talk", "1", "25", "25", "1325", ""].join("\t");
+        const b2 = parseSheet(pasted2);
+        assert.equal(b2.entries.length + "|" + b2.skipped.length, "2|0", "line break in a cell does not break the import");
+        assert.equal(b2.entries[0].remarks + "|" + b2.entries[0].mop, "Balance next week|Split", "remark read back, still a split");
+        assert.deepEqual(b2.entries[0].payments.map(p => p.method + p.amount), ["Cash1000", "Online Payment300"], "payments read back");
+        assert.equal(b2.entries[1].mop, "Cash");
+        // a lone quote in a name does not swallow the following rows
+        assert.equal(parseSheet(["10/05/2026", "55812", "Ana 5\" ruler", "Real Talk", "1", "25", "25", "25", ""].join("\t") + "\n" + ["10/05/2026", "55813", "B", "Real Talk", "1", "25", "25", "50", ""].join("\t")).entries.length, 2);
+    }
     delete globalThis.window; delete globalThis.document;
     // buyer autocomplete
 {
