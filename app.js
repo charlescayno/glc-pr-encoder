@@ -1618,6 +1618,15 @@ function renderVerifiedSection() {
     $("verifiedCard").classList.toggle("hidden", !cards.length);
     list.innerHTML = cards.join("");
 }
+// Collapse / expand the Verified booklets section (remembered on this device).
+const LS_VB_COLLAPSED = "pre_verified_collapsed";
+function setVerifiedCollapsed(on) {
+    $("verifiedCard").classList.toggle("collapsed", on);
+    $("verifiedToggle").setAttribute("aria-expanded", String(!on));
+    try { localStorage.setItem(LS_VB_COLLAPSED, on ? "1" : "0"); } catch { /* private mode */ }
+}
+setVerifiedCollapsed(localStorage.getItem(LS_VB_COLLAPSED) === "1");
+$("verifiedToggle").addEventListener("click", () => setVerifiedCollapsed(!$("verifiedCard").classList.contains("collapsed")));
 $("verifiedList").addEventListener("click", ev => {
     const b = ev.target.closest("[data-vb-open], [data-vb]");
     if (!b) return;
