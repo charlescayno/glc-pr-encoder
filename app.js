@@ -1594,6 +1594,7 @@ function renderVerifiedSection() {
     const vStarts = [];
     const starts = allBookletStarts().sort((x, y) => prSortDesc ? y - x : x - y);
     const cards = [];
+    const tot = { books: 0, receipts: 0, cash: 0, online: 0, sales: 0 };
     starts.forEach(s => {
         const prog = reviewProgress(reviewSequence(entries, marks, s));
         if (!(prog.done && prog.entries > 0)) return;
@@ -1602,29 +1603,25 @@ function renderVerifiedSection() {
         const rows = flatten(entries.filter(e => bookletStart(e.pr) === s));
         const sales = rows.length ? rows[rows.length - 1].grand : 0;
         const split = paymentSplit(rows);
+        const lk = locks.includes(s);
+        tot.books++; tot.receipts += prog.entries; tot.cash = round2(tot.cash + split.cash); tot.online = round2(tot.online + split.online); tot.sales = round2(tot.sales + sales);
         cards.push(`
-        <div class="vb-card${locks.includes(s) ? " locked" : ""}" data-vb="${s}">
-            <div class="vb-main">
-                <div class="vb-title">
-                    <strong>${locks.includes(s) ? `<i class="ri-lock-fill vb-lockmark"></i> ` : ""}Booklet ${esc(bookletLabel(s))}</strong>
-                    <span class="bk-badge verified"><i class="ri-checkbox-circle-fill"></i> ${st.complete ? "Verified" : "All checked"}</span>
-                    ${cashBadgeHtml(s)}
-                </div>
-                <div class="vb-meta">
-                    ${verifyTime(s)}
-                    <span class="bk-count">${prog.entries} receipts${prog.marks ? `, ${prog.marks} void/not used` : ""}${prog.lastAt ? `, checked ${esc(fmtStamp(prog.lastAt))}` : ""}</span>
-                </div>
+        <div class="vbt-row${lk ? " locked" : ""}" data-vb="${s}">
+            <span class="vbt-mark">${lk ? `<i class="ri-lock-fill"></i>` : ""}</span>
+            <div class="vbt-name">
+                <strong>Booklet ${esc(bookletLabel(s))}</strong>
+                <span class="bk-count">${prog.entries} receipts${prog.marks ? `, ${prog.marks} void/not used` : ""}${prog.lastAt ? `, checked ${esc(fmtStamp(prog.lastAt))}` : ""}</span>
+                ${verifyTime(s)}
             </div>
-            <div class="vb-side">
-                <div class="vb-figs">
-                    <span class="bk-total">${peso(sales)}</span>
-                    <span class="vb-money">Cash <b>${peso(split.cash)}</b> \u00B7 Online <b>${peso(split.online)}</b></span>
-                </div>
-                <div class="vb-btns">
-                    <button type="button" class="btn btn-icon-only btn-sm vb-lock${locks.includes(s) ? " btn-locked" : " btn-secondary"}" data-lock="${s}" title="${locks.includes(s) ? "Locked: nothing in this booklet can be changed. Click to unlock." : "Lock this booklet so it cannot be changed"}" aria-label="${locks.includes(s) ? "Unlock booklet" : "Lock booklet"}"><i class="${locks.includes(s) ? "ri-lock-fill" : "ri-lock-unlock-line"}"></i></button>
-                    <button type="button" class="btn btn-primary btn-sm" data-vb-open="${s}"><i class="ri-file-list-3-line"></i> View summary</button>
-                </div>
+            <div class="vbt-status">
+                <span class="bk-badge verified"><i class="ri-checkbox-circle-fill"></i> ${st.complete ? "Verified" : "All checked"}</span>
+                ${cashBadgeHtml(s)}
             </div>
+            <span class="vbt-num vbt-cash" data-label="Cash">${peso(split.cash)}</span>
+            <span class="vbt-num vbt-online" data-label="Online">${peso(split.online)}</span>
+            <span class="vbt-num vbt-total">${peso(sales)}</span>
+            <span class="vbt-lockcell"><button type="button" class="btn btn-icon-only btn-sm vb-lock${lk ? " btn-locked" : " btn-secondary"}" data-lock="${s}" title="${lk ? "Locked: nothing in this booklet can be changed. Click to unlock." : "Lock this booklet so it cannot be changed"}" aria-label="${lk ? "Unlock booklet" : "Lock booklet"}"><i class="${lk ? "ri-lock-fill" : "ri-lock-unlock-line"}"></i></button></span>
+            <span class="vbt-view"><button type="button" class="btn btn-primary btn-sm" data-vb-open="${s}"><i class="ri-file-list-3-line"></i> View summary</button></span>
         </div>`);
     });
     $("verifiedCount").textContent = String(cards.length);
@@ -1636,7 +1633,9 @@ function renderVerifiedSection() {
     la.innerHTML = allLocked ? '<i class="ri-lock-fill"></i> Unlock all' : '<i class="ri-lock-line"></i> Lock all';
     la.title = allLocked ? "Every verified booklet is locked. Click to unlock them all." : "Lock every verified booklet so nothing in them can be changed";
     $("verifiedCard").classList.toggle("hidden", !cards.length);
-    list.innerHTML = cards.join("");
+    const head = `<div class="vbt-head" aria-hidden="true"><span></span><span>Booklet</span><span>Status</span><span class="n">Cash</span><span class="n">Online</span><span class="n">Total</span><span class="c">Lock</span><span></span></div>`;
+    const foot = `<div class="vbt-foot"><span></span><span class="vbt-fl">All verified (${tot.books} booklet${tot.books === 1 ? "" : "s"}, ${tot.receipts} receipts)</span><span></span><span class="vbt-num" data-label="Cash">${peso(tot.cash)}</span><span class="vbt-num" data-label="Online">${peso(tot.online)}</span><span class="vbt-num vbt-total">${peso(tot.sales)}</span><span></span><span></span></div>`;
+    list.innerHTML = cards.length ? head + cards.join("") + foot : "";
 }
 // Collapse / expand the Verified booklets section (remembered on this device).
 const LS_VB_COLLAPSED = "pre_verified_collapsed";
