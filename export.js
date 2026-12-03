@@ -39,6 +39,13 @@ async function pdfDoc() {
 
 const qtyText = n => Number(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const mdy = iso => { if (!iso) return ""; const [y, m, d] = iso.split("-"); return `${Number(m)}/${Number(d)}/${y}`; };
+// Date of the last check when every receipt of the booklet is checked, else empty (shown next to Checked By).
+export function verifiedOn(bookEntries) {
+    const list = bookEntries || [];
+    if (!list.length || !list.every(e => e.checkedAt)) return "";
+    const d = new Date(Math.max(...list.map(e => Number(e.checkedAt))));
+    return `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+}
 const fileBase = s => `${s.firstPr}-${s.lastPr}`;
 
 function save(doc, name) { doc.save(name); }
@@ -220,6 +227,8 @@ function drawBookletSummary(doc, s, bookEntries, counts, preparedBy) {
     doc.setFontSize(10);
     doc.text(`Prepared By: ${preparedBy || ""}`, 30, y);
     doc.text("Checked By:", 30, y + 42);   // room between lines for signatures
+    const vOn = verifiedOn(bookEntries);
+    if (vOn) doc.text(`Verified on: ${vOn}`, 200, y + 42);
     doc.text("Received By:", 30, y + 84);
 }
 
@@ -357,6 +366,7 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
     r += 1;
     bk.getCell(r, 1).value = `Prepared By: ${preparedBy || ""}`;
     bk.getCell(r + 3, 1).value = "Checked By:";
+    if (verifiedOn(bookEntries)) bk.getCell(r + 3, 4).value = `Verified on: ${verifiedOn(bookEntries)}`;
     bk.getCell(r + 6, 1).value = "Received By:";
     return wb;
 }

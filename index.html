@@ -431,6 +431,11 @@
                     <div class="rv-sub" id="rvSub"></div>
                 </div>
                 <div class="rv-top-actions">
+                    <div class="rv-find" id="rvFindBox" role="search">
+                        <i class="ri-search-line"></i>
+                        <input type="text" id="rvFind" placeholder="Go to PR (/)" autocomplete="off" aria-label="Go to a PR in this review">
+                        <div class="qf-pop rv-find-pop hidden" id="rvFindPop" role="listbox"></div>
+                    </div>
                     <button type="button" class="btn btn-secondary" id="rvSound"></button>
                     <button type="button" class="btn btn-secondary" id="rvFx"></button>
                     <button type="button" class="btn btn-secondary" id="rvZoom"></button>
@@ -455,6 +460,7 @@
                 <span><kbd>N</kbd> not used</span>
                 <span><kbd>L</kbd> encode later</span>
                 <span><kbd>Z</kbd> larger / fit</span>
+                <span><kbd>/</kbd> go to PR</span>
                 <span><kbd>Esc</kbd> close</span>
             </div>
         </div>

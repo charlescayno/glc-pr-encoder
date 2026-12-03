@@ -4,7 +4,7 @@ const assert = {
     equal(a, b, m) { if (a !== b) throw new Error((m || "equal") + ": " + a + " !== " + b); },
     deepEqual(a, b) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error("deepEqual: " + JSON.stringify(a) + " vs " + JSON.stringify(b)); },
 };
-import { itemColor, flatten, toTSV, checkPr, nextPr, mopText, filterEntries, dateFarFromBooklet, buyerSuggestions, bookletStart, bookletLabel, bookletStats, bookletStarts, paymentSplit, resolveShortcut, reviewSequence, reviewProgress, pesoWords, bookletSummary, summaryTSV, markSummary, compressRanges, parseSheet, importChanges, analytics, skipMarked, withMarks, salesSummary, salesCategory, periodOf, salesSummaryCSV, sheetDescFor, salesMatrix, SHEET_ROWS, itemShortcut, itemCategory, prCategory, priceChanges, categoryGroups, normBank } from "./logic.js";
+import { itemColor, flatten, toTSV, checkPr, nextPr, mopText, filterEntries, dateFarFromBooklet, buyerSuggestions, bookletStart, bookletLabel, bookletStats, bookletStarts, paymentSplit, resolveShortcut, reviewSequence, reviewProgress, pesoWords, bookletSummary, summaryTSV, markSummary, compressRanges, parseSheet, importChanges, analytics, skipMarked, withMarks, salesSummary, salesCategory, periodOf, salesSummaryCSV, sheetDescFor, salesMatrix, SHEET_ROWS, itemShortcut, itemCategory, prCategory, priceChanges, categoryGroups, normBank, changedSinceCheck } from "./logic.js";
 import { SHEET_0920 } from "./seed-sheet.js";
 
 const entries = [
@@ -588,4 +588,38 @@ assert.equal(normBank(undefined), '');
 {
     const s = parseSheet('9/20/2026\t7\tAna\tReal Talk\t2\t25\t50.00\t50.00\tBANK TRANSFER - METRO BANK REF # 123');
     assert.equal(s.entries[0].mopBank, 'Metrobank', 'import normalizes METRO BANK');
+}
+
+// Review: a receipt saved after it was checked has to be checked again
+{
+    const t0 = 1700000000000;
+    assert.equal(changedSinceCheck({ checkedAt: t0, updatedAt: t0 + 5 }), true);
+    assert.equal(changedSinceCheck({ checkedAt: t0, updatedAt: t0 - 5 }), false);
+    assert.equal(changedSinceCheck({ checkedAt: t0 }), false, 'no updatedAt: still checked');
+    assert.equal(changedSinceCheck({ updatedAt: t0 }), false, 'never checked is not "reopened"');
+    const mk = (pr, o) => ({ id: 'pr_' + pr, pr, date: '2026-10-04', buyer: 'A', mop: 'Cash', items: [{ desc: 'Real Talk', qty: 1, price: 25 }], ...o });
+    const es = [mk(60001, { checkedAt: t0, updatedAt: t0 - 1 }), mk(60002, { checkedAt: t0, updatedAt: t0 + 9 })];
+    const seq = reviewSequence(es, [], 60001);
+    assert.equal(seq[0].checked, true);
+    assert.equal(seq[1].checked, false, 'edited after check = not checked');
+    assert.equal(seq[1].reopened, true);
+    const pg = reviewProgress(seq);
+    assert.equal(pg.checked + '|' + pg.unchecked + '|' + pg.reopened + '|' + pg.done, '1|1|1|false');
+}
+
+// Booklet summary: "Verified on" appears only when every receipt is checked
+{
+    const { verifiedOn, buildSummaryWorkbook } = await import('./export.js');
+    const { createRequire } = await import('node:module');
+    const ExcelJS = createRequire(import.meta.url)('./vendor/exceljs.min.js');
+    const day = new Date(2026, 9, 5, 10).getTime();
+    const mk = (pr, o) => ({ id: 'pr_' + pr, pr, date: '2026-10-04', buyer: 'A', mop: 'Cash', items: [{ desc: 'Real Talk', qty: 1, price: 25 }], ...o });
+    const done = [mk(60001, { checkedAt: day }), mk(60002, { checkedAt: day + 1000 })];
+    assert.equal(verifiedOn(done), '10/5/2026');
+    assert.equal(verifiedOn([done[0], mk(60003, {})]), '', 'one unchecked: no verified date');
+    assert.equal(verifiedOn([]), '');
+    const sOf = es => ({ ...bookletSummary(es), ...markSummary([], 60001), firstPr: 60001, lastPr: 60050 });
+    const text = es => { let s = ''; buildSummaryWorkbook(ExcelJS, sOf(es), es, [], 'Y').getWorksheet('PR Booklet').eachRow(r => r.eachCell(c => { s += ' ' + c.value; })); return s; };
+    assert.equal(text(done).includes('Verified on: 10/5/2026'), true, 'Excel shows the verified date');
+    assert.equal(text([done[0], mk(60003, {})]).includes('Verified on'), false);
 }

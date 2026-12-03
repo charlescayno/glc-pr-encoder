@@ -116,6 +116,12 @@ export function bookletStats(entries, start, marks = []) {
 //   type 'entry'   an encoded PR (checked = verified against the paper sheet)
 //   type 'mark'    a number the reviewer marked 'void' or 'unused'
 //   type 'missing' a number with no entry and no mark yet (the review stops on it)
+// A receipt that was saved after it was checked is no longer what was verified: the review asks for a new check.
+// (checkedAt is set by the check itself and does not touch updatedAt.)
+export function changedSinceCheck(e) {
+    return !!(e && e.checkedAt && Number(e.updatedAt) > Number(e.checkedAt));
+}
+
 export function reviewSequence(entries, marks, start) {
     const end = start + BOOKLET_SIZE - 1;
     const byPr = new Map(entries.filter(e => bookletStart(e.pr) === start).map(e => [Number(e.pr), e]));
@@ -127,7 +133,9 @@ export function reviewSequence(entries, marks, start) {
     for (let n = start; n <= highest; n++) {
         if (byPr.has(n)) {
             const entry = byPr.get(n);
-            seq.push({ pr: n, type: 'entry', entry, checked: !!entry.checkedAt, resolved: !!entry.checkedAt });
+            const reopened = changedSinceCheck(entry);
+            const ok = !!entry.checkedAt && !reopened;
+            seq.push({ pr: n, type: 'entry', entry, checked: ok, resolved: ok, reopened });
         } else if (markByPr.has(n)) {
             seq.push({ pr: n, type: 'mark', mark: markByPr.get(n), status: markByPr.get(n).status, resolved: true });
         } else {
@@ -149,6 +157,7 @@ export function reviewProgress(seq) {
     return {
         total: seq.length, entries: entries.length, checked, marks, missing,
         unchecked: entries.length - checked,
+        reopened: entries.filter(s => s.reopened).length,
         done: seq.length > 0 && seq.every(s => s.resolved),
         lastAt: times.length ? Math.max(...times) : 0,
     };

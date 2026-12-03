@@ -1,7 +1,7 @@
 import { downloadBookletPdf, viewBookletPdf, printBookletPdf, downloadSummaryXlsx } from "./export.js";
 import { renderSalesSheet } from "./sales-sheet.js";
 import { renderAnalytics } from "./analytics.js";
-import { dateFarFromBooklet, itemColor, markSummary, bookletSummary, summaryTSV, parseSheet, importChanges, skipMarked, withMarks, markLabel, normBank } from "./logic.js";
+import { dateFarFromBooklet, itemColor, markSummary, bookletSummary, summaryTSV, parseSheet, importChanges, skipMarked, withMarks, markLabel, normBank, changedSinceCheck } from "./logic.js";
 import { SHEET_0920 } from "./seed-sheet.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
 import {
@@ -213,6 +213,7 @@ function remoteFail(err) {
 }
 
 async function persist(entry, oldId, action) {
+    if (action === "restored" && entry.checkedAt) { const { checkedAt, ...rest } = entry; entry = rest; } // a restored version has to be checked again
     const old = oldId && entries.find(e => e.id === oldId);
     if (isLocked(entry.pr) || (old && isLocked(old.pr))) return lockedToast();
     const idx = entries.findIndex(e => e.id === entry.id);
@@ -1255,7 +1256,7 @@ $("prForm").addEventListener("submit", async ev => {
     }
     const cascadeOriginals = cascade.map(t => ({ ...t }));
     persist(entry, oldId);
-    cascade.forEach(t => persist({ ...t, date: entry.date, updatedAt: Date.now() }, undefined, "edited"));
+    cascade.forEach(t => { const { checkedAt, ...rest } = t; persist({ ...rest, date: entry.date, updatedAt: Date.now() }, undefined, "edited"); }); // a changed date is no longer what was verified
     if (marks.some(m => Number(m.pr) === pr)) clearMark(pr); // a real receipt replaces a void / not-used mark
     if (wasEdit) toast(`PR #${pr} updated.`, prevEntry && (() => { persist({ ...prevEntry }, entry.id, "restored"); toast(`PR #${prevEntry.pr} changes undone.`); }));
     else if (pr % BOOKLET_SIZE === 0) toast(`PR #${pr} added. Booklet ${bookletLabel(bookletStart(pr))} is fully encoded - next sheet starts a new booklet.`);
@@ -1863,6 +1864,11 @@ function qfSearch(q) {
     }
     return { items, total: hits.length };
 }
+function qfRowHtml(it, i) {
+    return it.mark
+        ? `<div class="qf-item${i === 0 ? " active" : ""}" role="option" data-i="${i}"><b>#${it.pr}</b> <span class="qf-tag ${esc(it.mark.status)}">${esc(markLabel(it.mark.status))}</span></div>`
+        : `<div class="qf-item${i === 0 ? " active" : ""}" role="option" data-i="${i}"><b>#${it.pr}</b> <span class="qf-buyer">${esc(it.e.buyer || "Anonymous")}</span><span class="qf-meta">${peso(entryTotal(it.e))} \u00B7 ${esc(fmtDate(it.e.date))} \u00B7 ${esc(mopText(it.e) || "Cash")}</span></div>`;
+}
 function qfRender() {
     const q = qfInput.value;
     qfQuery = q;
@@ -1889,6 +1895,49 @@ function qfPick(i) {
     qfClose(); qfInput.value = ""; $("qfClear").classList.add("hidden"); qfInput.blur();
     goToPr(String(it.pr));
 }
+
+// ---- Go to PR inside the review (same search as Quick find; "/" focuses it) ----
+const rvFindIn = $("rvFind"), rvFindPop = $("rvFindPop");
+let rvFindItems = [], rvFindIdx = 0;
+function rvFindRender() {
+    const q = rvFindIn.value;
+    if (!q.trim()) { rvFindPop.classList.add("hidden"); rvFindItems = []; return; }
+    const { items } = qfSearch(q);
+    rvFindItems = items; rvFindIdx = 0;
+    rvFindPop.innerHTML = items.length ? items.map(qfRowHtml).join("") : `<div class="qf-none">No receipt matches "${esc(q.trim())}".</div>`;
+    rvFindPop.classList.remove("hidden");
+}
+function rvFindPick(i) {
+    const it = rvFindItems[i];
+    if (!it || !rv) return;
+    rvFindIn.value = ""; rvFindPop.classList.add("hidden"); rvFindIn.blur();
+    const start = bookletStart(it.pr);
+    if (start !== rv.start) { if (reviewEditing) return; closeReview(); openReview(start, true); }
+    if (!rv) return;
+    const seq = rvSeq();
+    if (seq.some(s => s.pr === it.pr)) { rv.pr = it.pr; rv.summary = false; renderReview(); }
+    else toast(`PR #${it.pr} is not in this booklet's review yet.`);
+}
+rvFindIn.addEventListener("input", rvFindRender);
+rvFindIn.addEventListener("keydown", ev => {
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        if (!rvFindItems.length) return;
+        ev.preventDefault();
+        rvFindIdx = (rvFindIdx + (ev.key === "ArrowDown" ? 1 : rvFindItems.length - 1)) % rvFindItems.length;
+        rvFindPop.querySelectorAll(".qf-item").forEach((el, i) => el.classList.toggle("active", i === rvFindIdx));
+    } else if (ev.key === "Enter") {
+        ev.preventDefault(); ev.stopPropagation();
+        rvFindRender();
+        if (rvFindItems.length) rvFindPick(rvFindIdx);
+    } else if (ev.key === "Escape") {
+        ev.stopPropagation(); ev.preventDefault();
+        if (rvFindIn.value) { rvFindIn.value = ""; rvFindRender(); } else rvFindIn.blur();
+    }
+});
+rvFindPop.addEventListener("mousedown", ev => ev.preventDefault());
+rvFindPop.addEventListener("click", ev => { const el = ev.target.closest(".qf-item"); if (el) rvFindPick(Number(el.dataset.i)); });
+document.addEventListener("click", ev => { if (!ev.target.closest("#rvFindBox")) rvFindPop.classList.add("hidden"); });
+
 function qfShowAll() {
     const q = qfInput.value.trim();
     if (!q) return;
@@ -3047,7 +3096,7 @@ function renderReview() {
         $("rvHead").innerHTML = `
                 <div class="rv-sheet-label">Compare with paper PR #${esc(e.pr)}</div>
                 <div class="rv-sys"><b>Encoded MOP:</b> ${pay.replace(/<br>/g, " + ")}</div>
-                <span class="rv-status ${cur.checked ? "ok" : "todo"}">${cur.checked ? "Checked " + esc(fmtStamp(e.checkedAt)) : "Not checked yet"}</span>
+                <span class="rv-status ${cur.checked ? "ok" : "todo"}">${cur.checked ? "Checked " + esc(fmtStamp(e.checkedAt)) : cur.reopened ? "Edited after you checked it - check again" : "Not checked yet"}</span>
 `;
         $("rvCard").innerHTML = `<div class="rv-stage">${receiptPaperHtml(e)}</div>`;
         $("rvActions").innerHTML = `${back}<div class="grp">
@@ -3430,7 +3479,7 @@ document.addEventListener("keydown", ev => {
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const k = ev.key;
-    const used = ["Enter", "ArrowLeft", "ArrowRight", " ", "Escape", "e", "E", "u", "U", "v", "V", "n", "N", "l", "L", "z", "Z"];
+    const used = ["Enter", "ArrowLeft", "ArrowRight", " ", "Escape", "e", "E", "u", "U", "v", "V", "n", "N", "l", "L", "z", "Z", "/"];
     if (!used.includes(k)) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -3445,6 +3494,7 @@ document.addEventListener("keydown", ev => {
     else if (k.toLowerCase() === "n") rvMark("unused");
     else if (k.toLowerCase() === "l") rvEncodeLater();
     else if (k.toLowerCase() === "z") toggleRvZoom();
+    else if (k === "/") { rvFindIn.focus(); rvFindIn.select(); }
 }, true);
 
 // ---------- Shortcuts legend (collapsible, remembered) ----------
