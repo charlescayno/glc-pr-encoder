@@ -1602,7 +1602,7 @@ function renderVerifiedSection() {
         cards.push(`
         <div class="vb-card" data-vb="${s}">
             <div class="vb-main">
-                <strong>Booklet ${esc(bookletLabel(s))}</strong>
+                <strong>${locks.includes(s) ? `<i class="ri-lock-fill"></i> ` : ""}Booklet ${esc(bookletLabel(s))}</strong>
                 <span class="bk-badge verified"><i class="ri-checkbox-circle-fill"></i> ${st.complete ? "Verified" : "All checked"}</span>
                 ${cashBadgeHtml(s)}
                 ${verifyTime(s)}
@@ -1611,6 +1611,7 @@ function renderVerifiedSection() {
             <div class="vb-side">
                 <span class="vb-money">Cash <b>${peso(split.cash)}</b> \u00B7 Online <b>${peso(split.online)}</b></span>
                 <span class="bk-total">${peso(sales)}</span>
+                <button type="button" class="btn btn-icon-only btn-sm vb-lock${locks.includes(s) ? " btn-locked" : " btn-secondary"}" data-lock="${s}" title="${locks.includes(s) ? "Locked: nothing in this booklet can be changed. Click to unlock." : "Lock this booklet so it cannot be changed"}" aria-label="${locks.includes(s) ? "Unlock booklet" : "Lock booklet"}"><i class="${locks.includes(s) ? "ri-lock-fill" : "ri-lock-unlock-line"}"></i></button>
                 <button type="button" class="btn btn-primary btn-sm" data-vb-open="${s}"><i class="ri-file-list-3-line"></i> View summary</button>
             </div>
         </div>`);
@@ -1629,6 +1630,8 @@ function setVerifiedCollapsed(on) {
 setVerifiedCollapsed(localStorage.getItem(LS_VB_COLLAPSED) === "1");
 $("verifiedToggle").addEventListener("click", () => setVerifiedCollapsed(!$("verifiedCard").classList.contains("collapsed")));
 $("verifiedList").addEventListener("click", ev => {
+    const lk = ev.target.closest("[data-lock]");
+    if (lk) return toggleLock(Number(lk.dataset.lock));
     const b = ev.target.closest("[data-vb-open], [data-vb]");
     if (!b) return;
     openSummaryView(Number(b.dataset.vbOpen || b.dataset.vb));
