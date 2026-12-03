@@ -533,9 +533,9 @@ export function parseSheet(text) {
             warnings.push(`PR ${cur.pr}, ${desc}: sheet total ${lineTotal.toFixed(2)}, but qty x price is ${round2(q * p).toFixed(2)}`);
         }
         cur.items.push({ desc, qty: q, price: p });
-        const sp = /^(.*?)\s*\u00a6\s*(?:remarks?|reason)\s*:\s*(.+)$/i.exec(mop || ''); // split / Others PR: payment text, then its remark or reason
+        const sp = /^(.*?)\s*\u00a6\s*(?:remarks?|reason|note)\s*:\s*(.+)$/i.exec(mop || ''); // split / Others PR: payment text, then its remark or reason
         if (sp) { mop = sp[1]; if (!cur.remarks) cur.remarks = sp[2].trim(); }
-        const rm = /^(?:remarks?|reason)\s*:\s*(.+)$/i.exec(mop || ''); // a cash remark written by the export ("Remarks: Paid in advance"), not a payment type
+        const rm = /^(?:remarks?|reason|note)\s*:\s*(.+)$/i.exec(mop || ''); // a cash remark written by the export ("Remarks: Paid in advance"), not a payment type
         if (rm) { if (!cur.remarks) cur.remarks = rm[1].trim(); }
         else if (mop && cur.mop === 'Cash' && !cur.payments) {
             const split = parseSplit(mop);
@@ -995,7 +995,7 @@ export function diffEntries(a, b) {
     f('Date', a.date, b.date);
     f('Buyer', a.buyer, b.buyer);
     f('Payment', mopText(a), mopText(b));
-    f(a.mop === 'Others' || b.mop === 'Others' ? 'Reason' : 'Remarks', a.remarks, b.remarks);
+    f(a.mop === 'Others' || b.mop === 'Others' ? 'Note' : 'Remarks', a.remarks, b.remarks);
     const key = i => `${i.desc}`;
     const am = new Map((a.items || []).map(i => [key(i), i]));
     const bm = new Map((b.items || []).map(i => [key(i), i]));

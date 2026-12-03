@@ -8,7 +8,7 @@ const isOthers = r => !!r.entry && r.entry.mop === "Others";
 function mopCell(r) {
     if (!r.first) return "";
     if (cashLike(r)) return r.remarks ? `Remarks: ${r.remarks}` : "";
-    if (isOthers(r)) return r.remarks ? `OTHERS\nReason: ${r.remarks}` : "OTHERS"; // the reason is a second line
+    if (isOthers(r)) return r.remarks ? `OTHERS\nNote: ${r.remarks}` : "OTHERS"; // the reason is a second line
     return r.remarks ? `${r.mop}\nRemarks: ${r.remarks}` : r.mop;
 }
 // Receipt rows plus a row for every void / not-used PR number of the booklet, in PR order (s.void / s.unused come from markSummary).

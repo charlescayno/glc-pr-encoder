@@ -922,7 +922,7 @@ function updateRefField() {
     const remarksOn = v === "Cash" || v === "Split" || isOthers; // Notes / Remarks: receipts with a cash part, and the reason for Others
     $("remarksField").classList.toggle("hidden", !remarksOn);
     if (!remarksOn) $("fRemarks").value = "";
-    $("remarksLabel").textContent = isOthers ? "Reason (required)" : "Notes / Remarks";
+    $("remarksLabel").textContent = isOthers ? "Note (required)" : "Notes / Remarks";
     $("fRemarks").placeholder = isOthers ? "e.g. Paid by check from the parish" : "e.g. Paid in advance";
     $("fRemarks").required = isOthers;
     const chan = v === "Online Payment";
@@ -1216,7 +1216,7 @@ $("prForm").addEventListener("submit", async ev => {
         if (!(i.qty > 0)) { fieldError(i._raw.querySelector(".item-qty"), "Quantity must be 1 or more."); return; }
         if (!(i.price >= 0) || Number.isNaN(i.price)) { fieldError(i._raw.querySelector(".item-price"), "Enter the unit price."); return; }
     }
-    if ($("fMop").value === "Others" && !splitOn && !$("fRemarks").value.trim()) { fieldError($("fRemarks"), "Enter the reason for Others (for example: Paid by check from the parish)."); return; }
+    if ($("fMop").value === "Others" && !splitOn && !$("fRemarks").value.trim()) { fieldError($("fRemarks"), "Enter the note for Others (for example: Paid by check from the parish)."); return; }
     const pr = Number($("fPr").value);
     const entry = {
         id: `pr_${pr}`,

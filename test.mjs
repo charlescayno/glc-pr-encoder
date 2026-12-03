@@ -649,7 +649,7 @@ assert.equal(normBank(undefined), '');
     const wb = buildSummaryWorkbook(ExcelJS, s, es, [], 'Y');
     let all = ''; wb.getWorksheet('PR Booklet').eachRow(r => r.eachCell(c => { all += ' | ' + c.value; }));
     assert.equal(all.includes('| Others'), true, 'Excel totals have an Others line');
-    assert.equal(all.includes('OTHERS\nReason: Paid by check from the parish'), true, 'reason is the second line of the MOP cell');
+    assert.equal(all.includes('OTHERS\nNote: Paid by check from the parish'), true, 'reason is the second line of the MOP cell');
     let top = ''; wb.getWorksheet('TOP Sheet').eachRow(r => r.eachCell(c => { top += ' | ' + c.value; }));
     assert.equal(top.includes('| OTHERS'), true, 'TOP sheet has an OTHERS band');
     // totals without Others are unchanged
@@ -657,7 +657,7 @@ assert.equal(normBank(undefined), '');
     let all0 = ''; wb0.getWorksheet('PR Booklet').eachRow(r => r.eachCell(c => { all0 += ' | ' + c.value; }));
     assert.equal(all0.includes('| Others'), false);
     // import: exported two-line cell and the old "OTHERS REF # note"
-    const back = parseSheet('10/4/2026\t61003\tA\tReal Talk\t2\t25\t50.00\t50.00\t"OTHERS\nReason: Paid by check from the parish"').entries[0];
+    const back = parseSheet('10/4/2026\t61003\tA\tReal Talk\t2\t25\t50.00\t50.00\t"OTHERS\nNote: Paid by check from the parish"').entries[0];
     assert.equal(back.mop + '|' + back.remarks + '|' + back.mopRef, 'Others|Paid by check from the parish|', 'import reads the reason');
     const old = parseSheet('10/4/2026\t61004\tA\tReal Talk\t2\t25\t50.00\t50.00\tOTHERS REF # donated item').entries[0];
     assert.equal(old.mop + '|' + old.remarks + '|' + old.mopRef, 'Others|donated item|', 'old Others reference becomes the reason');
