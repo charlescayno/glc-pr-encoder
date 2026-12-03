@@ -9,7 +9,7 @@ function mopCell(r) {
     if (!r.first) return "";
     if (cashLike(r)) return r.remarks ? `Remarks: ${r.remarks}` : "";
     if (isOthers(r)) return r.remarks ? `OTHERS\nReason: ${r.remarks}` : "OTHERS"; // the reason is a second line
-    return r.remarks && isSplitEntry(r.entry) ? `${r.mop}\nRemarks: ${r.remarks}` : r.mop;
+    return r.remarks ? `${r.mop}\nRemarks: ${r.remarks}` : r.mop;
 }
 // Receipt rows plus a row for every void / not-used PR number of the booklet, in PR order (s.void / s.unused come from markSummary).
 function bookletRows(s, bookEntries) {
@@ -342,7 +342,7 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
     rows.forEach((x, i) => {
         if (x.mark) return;
         colorItemCell(bk.getCell(2 + i, 4), x.desc);
-        if (x.first && x.remarks && (cashLike(x) || isSplitEntry(x.entry) || isOthers(x))) { const c = bk.getCell(2 + i, 9); if (cashLike(x)) c.font = { italic: true }; c.alignment = { ...(c.alignment || {}), wrapText: true, vertical: "middle" }; } // remark (cash: italic; split: second line)
+        if (x.first && x.remarks) { const c = bk.getCell(2 + i, 9); if (cashLike(x)) c.font = { italic: true }; c.alignment = { ...(c.alignment || {}), wrapText: true, vertical: "middle" }; } // remark (cash: italic; split: second line)
     });
     bk.getCell(r, 1).value = "*** NOTHING FOLLOWS ***";
     bk.mergeCells(r, 1, r, 9);
