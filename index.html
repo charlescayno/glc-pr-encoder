@@ -61,7 +61,13 @@
             <a href="#verifiedCard" data-target="verifiedCard" class="hidden"><i class="ri-shield-check-line"></i> Verified</a>
             <a href="#outputCard" data-target="outputCard"><i class="ri-table-line"></i> Output</a>
             <a href="#bkSummary" data-target="bkSummary"><i class="ri-book-2-line"></i> Booklet summary</a>
+            <div class="qf-box" id="qfBox" role="search">
+                <i class="ri-search-line qf-icon"></i>
+                <input type="text" id="quickFind" autocomplete="off" spellcheck="false" placeholder="Find a PR: number, buyer, item, amount... (/)" aria-label="Find a PR" aria-controls="qfPop" aria-expanded="false">
+                <button type="button" class="qf-clear hidden" id="qfClear" title="Clear (Esc)" aria-label="Clear"><i class="ri-close-line"></i></button>
+            </div>
         </nav>
+        <div class="qf-pop hidden no-print" id="qfPop" role="listbox"></div>
 
         <main class="app-main">
             <details class="shortcuts helpbox no-print" id="shortcutsBox">
@@ -261,7 +267,7 @@
                     </form>
                     <div class="search-bar">
                         <i class="ri-search-line search-icon"></i>
-                        <input type="text" id="searchInput" placeholder="Search PR no., buyer, item, amount, MOP... (press /)" autocomplete="off">
+                        <input type="text" id="searchInput" placeholder="Filter the table: PR no., buyer, item, amount, MOP..." autocomplete="off">
                         <button type="button" class="search-clear hidden" id="searchClear" title="Clear search (Esc)" aria-label="Clear search"><i class="ri-close-line"></i></button>
                     </div>
                     <select id="bookletFilter" class="booklet-select" title="Show one PR booklet (50 sheets)">

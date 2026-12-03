@@ -1843,6 +1843,90 @@ function goToPr(raw) {
     openRows(start, hasEntry || hasMark ? pr : null);
     if (!hasEntry && !hasMark) toast(`PR #${pr} has no receipt or mark yet. Booklet ${bookletLabel(start)} is open.`);
 }
+// ---- Quick find (top bar): type a PR number, buyer, item or amount, pick a result and the app opens it ----
+const qfInput = $("quickFind"), qfPop = $("qfPop");
+let qfItems = [], qfIdx = 0, qfTimer = null, qfQuery = "";
+function qfSearch(q) {
+    const t = q.trim();
+    if (!t) return { items: [], total: 0 };
+    const num = /^\d+$/.test(t) ? Number(t) : null;
+    const hits = filterEntries(entries, { q: t });
+    hits.sort((a, b) => {
+        const ax = num !== null && (String(a.pr) === t) ? 0 : num !== null && String(a.pr).startsWith(t) ? 1 : 2;
+        const bx = num !== null && (String(b.pr) === t) ? 0 : num !== null && String(b.pr).startsWith(t) ? 1 : 2;
+        return ax - bx || Number(b.pr) - Number(a.pr);
+    });
+    const items = hits.slice(0, 8).map(e => ({ pr: Number(e.pr), e }));
+    if (num !== null) { // a void / not used number, or a number with no receipt yet
+        const m = marks.find(x => Number(x.pr) === num);
+        if (m && !items.some(i => i.pr === num)) items.unshift({ pr: num, mark: m });
+    }
+    return { items, total: hits.length };
+}
+function qfRender() {
+    const q = qfInput.value;
+    qfQuery = q;
+    $("qfClear").classList.toggle("hidden", !q);
+    if (!q.trim()) { qfClose(); return; }
+    const { items, total } = qfSearch(q);
+    qfItems = items; qfIdx = 0;
+    const rows = items.map((it, i) => it.mark
+        ? `<div class="qf-item${i === 0 ? " active" : ""}" role="option" data-i="${i}"><b>#${it.pr}</b> <span class="qf-tag ${esc(it.mark.status)}">${esc(markLabel(it.mark.status))}</span></div>`
+        : `<div class="qf-item${i === 0 ? " active" : ""}" role="option" data-i="${i}"><b>#${it.pr}</b> <span class="qf-buyer">${esc(it.e.buyer || "Anonymous")}</span><span class="qf-meta">${peso(entryTotal(it.e))} \u00B7 ${esc(fmtDate(it.e.date))} \u00B7 ${esc(mopText(it.e) || "Cash")}</span></div>`).join("");
+    const more = total > items.length ? `<button type="button" class="qf-more" data-all="1">Show all ${total} matches in the table (Shift+Enter)</button>` : (total > 1 ? `<button type="button" class="qf-more" data-all="1">Show these ${total} in the table (Shift+Enter)</button>` : "");
+    qfPop.innerHTML = (rows || `<div class="qf-none">No receipt matches "${esc(q.trim())}".</div>`) + more;
+    const r = $("qfBox").getBoundingClientRect();
+    qfPop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 8 - Math.max(r.width, 360))) + "px";
+    qfPop.style.top = (r.bottom + 4) + "px";
+    qfPop.style.width = Math.min(Math.max(r.width, 360), window.innerWidth - 16) + "px";
+    qfPop.classList.remove("hidden");
+    qfInput.setAttribute("aria-expanded", "true");
+}
+function qfClose() { qfPop.classList.add("hidden"); qfInput.setAttribute("aria-expanded", "false"); }
+function qfPick(i) {
+    const it = qfItems[i];
+    if (!it) return;
+    qfClose(); qfInput.value = ""; $("qfClear").classList.add("hidden"); qfInput.blur();
+    goToPr(String(it.pr));
+}
+function qfShowAll() {
+    const q = qfInput.value.trim();
+    if (!q) return;
+    qfClose();
+    $("searchInput").value = q;
+    setView("table"); refresh();
+    $("outputCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+qfInput.addEventListener("input", () => { clearTimeout(qfTimer); qfTimer = setTimeout(qfRender, 80); });
+qfInput.addEventListener("focus", () => { if (qfInput.value.trim()) qfRender(); });
+qfInput.addEventListener("keydown", ev => {
+    if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        if (!qfItems.length) return;
+        ev.preventDefault();
+        qfIdx = (qfIdx + (ev.key === "ArrowDown" ? 1 : qfItems.length - 1)) % qfItems.length;
+        qfPop.querySelectorAll(".qf-item").forEach((el, i) => el.classList.toggle("active", i === qfIdx));
+        qfPop.querySelector(".qf-item.active")?.scrollIntoView({ block: "nearest" });
+    } else if (ev.key === "Enter") {
+        ev.preventDefault();
+        clearTimeout(qfTimer); if (qfQuery !== qfInput.value) qfRender();
+        if (ev.shiftKey) qfShowAll();
+        else if (qfItems.length) qfPick(qfIdx);
+        else if (/^\d+$/.test(qfInput.value.trim())) { const n = qfInput.value; qfClose(); goToPr(n); } // no receipt: open its booklet if it exists
+        else qfShowAll();
+    } else if (ev.key === "Escape") {
+        ev.stopPropagation();
+        if (qfInput.value) { qfInput.value = ""; qfRender(); } else { qfClose(); qfInput.blur(); }
+    }
+});
+$("qfClear").addEventListener("click", () => { qfInput.value = ""; qfRender(); qfInput.focus(); });
+qfPop.addEventListener("mousedown", ev => ev.preventDefault()); // keep focus in the box while clicking
+qfPop.addEventListener("click", ev => {
+    if (ev.target.closest("[data-all]")) return qfShowAll();
+    const it = ev.target.closest(".qf-item");
+    if (it) qfPick(Number(it.dataset.i));
+});
+document.addEventListener("click", ev => { if (!ev.target.closest("#qfBox, #qfPop")) qfClose(); });
+window.addEventListener("resize", () => { if (!qfPop.classList.contains("hidden")) qfRender(); });
 $("gotoForm").addEventListener("submit", ev => { ev.preventDefault(); goToPr($("gotoPr").value); $("gotoPr").select(); });
 $("cardsView").addEventListener("click", ev => {
     const t = ev.target.closest("[data-cmonth], [data-review], [data-bkmenu], [data-lock], [data-open], [data-sq]");
@@ -2284,7 +2368,7 @@ document.addEventListener("keydown", ev => {
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) return;
     if (document.querySelector(".review-overlay:not(.hidden), .modal-overlay:not(.hidden)")) return;
     ev.preventDefault();
-    const box = ev.key === "g" ? $("gotoPr") : $("searchInput");
+    const box = ev.key === "g" ? $("gotoPr") : $("quickFind");
     box.focus(); box.select();
 });
 $("uncheckedOnly").addEventListener("change", refresh);
