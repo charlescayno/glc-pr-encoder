@@ -3050,7 +3050,7 @@ function receiptPaperHtml(e) {
         <div class="pp-bar center">Description of Transaction/Nature of Service</div>
         <div class="pp-desc">${lines}</div>
         <div class="pp-total"><span>TOTAL PAID AMOUNT</span><span class="ink amt">${money(total)}</span></div>
-        <div class="pp-field">Received the Amount of <span class="ink fill">${esc(pesoWords(total))}</span></div>
+        <div class="pp-field">Received the Amount of <span class="ink fill"></span></div>
         <div class="pp-bottom">
             <div class="pp-pay">
                 <div class="pp-pay-head">FORM OF PAYMENT <span class="pp-box">${hasCash ? "&#10003;" : ""}</span> Cash <span class="pp-box">${check ? "&#10003;" : ""}</span> Check</div>
