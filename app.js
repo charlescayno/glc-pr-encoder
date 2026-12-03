@@ -5,7 +5,7 @@ import { dateFarFromBooklet, itemColor, markSummary, bookletSummary, summaryTSV,
 import { SHEET_0920 } from "./seed-sheet.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
 import {
-    getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch, getDocs
+    getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-firestore.js";
 import {
     money, fmtDate, entryTotal, filterEntries, flatten, toTSV, toCSV, nextPr, checkPr, round2,
@@ -2528,34 +2528,6 @@ $("importGo").addEventListener("click", async () => {
         toast(`Import undone: ${es.length} PR${es.length === 1 ? "" : "s"} back to how they were.`);
     };
     toast(`Imported ${es.length} PRs` + (ms.length ? `, ${ms.length} void / not used` : "") + (locked ? `, skipped ${locked} in locked booklets` : ""), undoImport);
-});
-
-$("clearBtn").addEventListener("click", async () => {
-    if (!entries.length) return toast("Nothing to clear.");
-    if (locks.length) return toast("Some booklets are locked. Unlock them first to clear everything.");
-    if (!(await askConfirm({ title: `Delete ALL ${entries.length} receipts?`, message: "This cannot be undone.", danger: true, ok: "Delete all" }))) return;
-    if (!(await askConfirm({ title: "Really delete everything?", message: "Consider downloading a CSV first.", danger: true, ok: "Yes, delete everything", cancel: "Keep them" }))) return;
-    const ids = entries.map(e => e.id);
-    entries = [];
-    marks = [];
-    localStorage.setItem(LS_MARKS, "[]");
-    saveLocal();
-    localStorage.removeItem(LS_LAST_PR);
-    resetForm();
-    refresh();
-    try {
-        const snap = await getDocs(col);
-        const batch = writeBatch(db);
-        snap.docs.forEach(d => batch.delete(d.ref)); // only this app's collection
-        await batch.commit();
-    } catch (e) { remoteFail(e); }
-    try { // void / not-used marks belong to the same receipts, so they go too (own collection only)
-        const mSnap = await getDocs(marksCol);
-        const mBatch = writeBatch(db);
-        mSnap.docs.forEach(d => mBatch.delete(d.ref));
-        await mBatch.commit();
-    } catch (e) { console.error(e); }
-    toast(`Cleared ${ids.length} receipts.`);
 });
 
 // ---------- Sales summary: full page, like the PR review ----------
