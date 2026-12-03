@@ -1588,35 +1588,53 @@ function verifyTime(start, partial = false) {
     const tip = `Active checking time. Pauses over 5 minutes are not counted. First check to last check: ${formatDuration(v.spanMs)}.${v.approx ? " Approximate: long pauses or very few checks." : ""}`;
     return `<span class="bk-time" title="${esc(tip)}"><i class="ri-timer-line"></i> ${partial ? "so far " : ""}${esc(formatDuration(v.ms))}${v.approx ? " approx." : ""}</span>`;
 }
+let verifiedStarts = [];
 function renderVerifiedSection() {
     const list = $("verifiedList");
+    const vStarts = [];
     const starts = allBookletStarts().sort((x, y) => prSortDesc ? y - x : x - y);
     const cards = [];
     starts.forEach(s => {
         const prog = reviewProgress(reviewSequence(entries, marks, s));
         if (!(prog.done && prog.entries > 0)) return;
+        vStarts.push(s);
         const st = bookletStats(entries, s, marks);
         const rows = flatten(entries.filter(e => bookletStart(e.pr) === s));
         const sales = rows.length ? rows[rows.length - 1].grand : 0;
         const split = paymentSplit(rows);
         cards.push(`
-        <div class="vb-card" data-vb="${s}">
+        <div class="vb-card${locks.includes(s) ? " locked" : ""}" data-vb="${s}">
             <div class="vb-main">
-                <strong>${locks.includes(s) ? `<i class="ri-lock-fill"></i> ` : ""}Booklet ${esc(bookletLabel(s))}</strong>
-                <span class="bk-badge verified"><i class="ri-checkbox-circle-fill"></i> ${st.complete ? "Verified" : "All checked"}</span>
-                ${cashBadgeHtml(s)}
-                ${verifyTime(s)}
-                <span class="bk-count">${prog.entries} receipts${prog.marks ? `, ${prog.marks} void/not used` : ""}${prog.lastAt ? `, checked ${esc(fmtStamp(prog.lastAt))}` : ""}</span>
+                <div class="vb-title">
+                    <strong>${locks.includes(s) ? `<i class="ri-lock-fill vb-lockmark"></i> ` : ""}Booklet ${esc(bookletLabel(s))}</strong>
+                    <span class="bk-badge verified"><i class="ri-checkbox-circle-fill"></i> ${st.complete ? "Verified" : "All checked"}</span>
+                    ${cashBadgeHtml(s)}
+                </div>
+                <div class="vb-meta">
+                    ${verifyTime(s)}
+                    <span class="bk-count">${prog.entries} receipts${prog.marks ? `, ${prog.marks} void/not used` : ""}${prog.lastAt ? `, checked ${esc(fmtStamp(prog.lastAt))}` : ""}</span>
+                </div>
             </div>
             <div class="vb-side">
-                <span class="vb-money">Cash <b>${peso(split.cash)}</b> \u00B7 Online <b>${peso(split.online)}</b></span>
-                <span class="bk-total">${peso(sales)}</span>
-                <button type="button" class="btn btn-icon-only btn-sm vb-lock${locks.includes(s) ? " btn-locked" : " btn-secondary"}" data-lock="${s}" title="${locks.includes(s) ? "Locked: nothing in this booklet can be changed. Click to unlock." : "Lock this booklet so it cannot be changed"}" aria-label="${locks.includes(s) ? "Unlock booklet" : "Lock booklet"}"><i class="${locks.includes(s) ? "ri-lock-fill" : "ri-lock-unlock-line"}"></i></button>
-                <button type="button" class="btn btn-primary btn-sm" data-vb-open="${s}"><i class="ri-file-list-3-line"></i> View summary</button>
+                <div class="vb-figs">
+                    <span class="bk-total">${peso(sales)}</span>
+                    <span class="vb-money">Cash <b>${peso(split.cash)}</b> \u00B7 Online <b>${peso(split.online)}</b></span>
+                </div>
+                <div class="vb-btns">
+                    <button type="button" class="btn btn-icon-only btn-sm vb-lock${locks.includes(s) ? " btn-locked" : " btn-secondary"}" data-lock="${s}" title="${locks.includes(s) ? "Locked: nothing in this booklet can be changed. Click to unlock." : "Lock this booklet so it cannot be changed"}" aria-label="${locks.includes(s) ? "Unlock booklet" : "Lock booklet"}"><i class="${locks.includes(s) ? "ri-lock-fill" : "ri-lock-unlock-line"}"></i></button>
+                    <button type="button" class="btn btn-primary btn-sm" data-vb-open="${s}"><i class="ri-file-list-3-line"></i> View summary</button>
+                </div>
             </div>
         </div>`);
     });
     $("verifiedCount").textContent = String(cards.length);
+    verifiedStarts = vStarts;
+    const allLocked = vStarts.length > 0 && vStarts.every(x => locks.includes(x));
+    const la = $("verifiedLockAll");
+    la.classList.toggle("btn-locked", allLocked);
+    la.classList.toggle("btn-secondary", !allLocked);
+    la.innerHTML = allLocked ? '<i class="ri-lock-fill"></i> Unlock all' : '<i class="ri-lock-line"></i> Lock all';
+    la.title = allLocked ? "Every verified booklet is locked. Click to unlock them all." : "Lock every verified booklet so nothing in them can be changed";
     $("verifiedCard").classList.toggle("hidden", !cards.length);
     list.innerHTML = cards.join("");
 }
@@ -1629,6 +1647,25 @@ function setVerifiedCollapsed(on) {
 }
 setVerifiedCollapsed(localStorage.getItem(LS_VB_COLLAPSED) === "1");
 $("verifiedToggle").addEventListener("click", () => setVerifiedCollapsed(!$("verifiedCard").classList.contains("collapsed")));
+// Lock (or unlock) every verified booklet at once.
+$("verifiedLockAll").addEventListener("click", async () => {
+    const starts = verifiedStarts.slice();
+    if (!starts.length) return;
+    const allLocked = starts.every(x => locks.includes(x));
+    if (allLocked) {
+        if (!(await askConfirm({ title: `Unlock ${starts.length} verified booklet${starts.length > 1 ? "s" : ""}?`, message: "They can be changed again.", ok: "Unlock all" }))) return;
+    }
+    const changing = starts.filter(x => locks.includes(x) === allLocked);
+    locks = allLocked ? locks.filter(x => !starts.includes(x)) : [...new Set([...locks, ...starts])];
+    localStorage.setItem(LS_LOCKS, JSON.stringify(locks));
+    changing.forEach(x => {
+        const ref = doc(locksCol, `bk_${x}`);
+        (allLocked ? deleteDoc(ref) : setDoc(ref, { start: x, at: Date.now() })).catch(err => { console.error(err); });
+    });
+    refresh();
+    if (rv) renderReview();
+    toast(allLocked ? `Unlocked ${changing.length} booklet${changing.length > 1 ? "s" : ""}.` : `Locked ${changing.length} verified booklet${changing.length > 1 ? "s" : ""}.`);
+});
 $("verifiedList").addEventListener("click", ev => {
     const lk = ev.target.closest("[data-lock]");
     if (lk) return toggleLock(Number(lk.dataset.lock));
