@@ -117,6 +117,7 @@
                                         <option value="Cash" selected>Cash</option>
                                         <option value="Online Payment">Online Payment</option>
                                         <option value="Split">Split</option>
+                                        <option value="Others">Others</option>
                                     </select>
                                 </label>
                                 <label class="field hidden" id="channelField">
@@ -140,7 +141,7 @@
                                     </div>
                                 </div>
                                 <label class="field" id="remarksField">
-                                    <span>Notes / Remarks</span>
+                                    <span id="remarksLabel">Notes / Remarks</span>
                                     <input type="text" id="fRemarks" maxlength="120" placeholder="e.g. Paid in advance">
                                 </label>
                             </div>
@@ -281,6 +282,7 @@
                         <option value="Cash">Cash</option>
                         <option value="Online Payment">Online Payment</option>
                         <option value="Split">Split</option>
+                        <option value="Others">Others</option>
                     </select>
                     <label class="inline-field"><span>From</span><input type="date" id="fromDate"></label>
                     <label class="inline-field"><span>To</span><input type="date" id="toDate"></label>

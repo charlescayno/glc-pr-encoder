@@ -858,6 +858,7 @@ function resetForm() {
 function modernMop(method, bank, channel) {
     const m = method && method !== "Split" ? method : "Cash";
     if (m === "Cash") return { method: "Cash", channel: "" };
+    if (m === "Others") return { method: "Others", channel: "" };
     if (channel) return { method: "Online Payment", channel };
     const hit = [m, bank].map(x => String(x || "").trim().toLowerCase()).filter(Boolean)
         .map(x => channels.find(c => c.toLowerCase() === x)).find(Boolean);
@@ -880,7 +881,8 @@ function startEdit(id) {
         $("fMop").value = lg.method;
         $("fRef").value = e.mopRef || ""; $("fBank").value = e.mopBank || "";
         updateRefField();
-        $("fRemarks").value = lg.method === "Cash" ? (e.remarks || "") : "";
+        $("fRemarks").value = lg.method === "Cash" ? (e.remarks || "") : lg.method === "Others" ? (e.remarks || e.mopRef || "") : ""; // an old Others receipt kept its reason in the reference
+        if (lg.method === "Others") $("fRef").value = "";
         setChannel($("fChannel"), $("fChannelNew"), lg.channel);
     }
     $("itemsList").innerHTML = "";
@@ -911,14 +913,18 @@ function ensureOption(sel, value) {
 }
 function updateRefField() {
     const v = $("fMop").value;
-    const show = !!v && v !== "Cash" && v !== "Split";
+    const show = !!v && v !== "Cash" && v !== "Split" && v !== "Others"; // Others: the reason goes in Notes / Remarks, no reference number
     $("refField").classList.toggle("hidden", !show);
     $("refLabel").textContent = v === "Others" ? "Please specify" : v === "Cheque" ? "Cheque No." : "Reference No.";
     $("fRef").placeholder = v === "Others" ? "Please specify" : "e.g. 689746";
     if (!show) $("fRef").value = "";
-    const remarksOn = v === "Cash" || v === "Split"; // Notes / Remarks: receipts with a cash part
+    const isOthers = v === "Others";
+    const remarksOn = v === "Cash" || v === "Split" || isOthers; // Notes / Remarks: receipts with a cash part, and the reason for Others
     $("remarksField").classList.toggle("hidden", !remarksOn);
     if (!remarksOn) $("fRemarks").value = "";
+    $("remarksLabel").textContent = isOthers ? "Reason (required)" : "Notes / Remarks";
+    $("fRemarks").placeholder = isOthers ? "e.g. Paid by check from the parish" : "e.g. Paid in advance";
+    $("fRemarks").required = isOthers;
     const chan = v === "Online Payment";
     $("channelField").classList.toggle("hidden", !chan);
     if (!chan) setChannel($("fChannel"), $("fChannelNew"), "");
@@ -1210,6 +1216,7 @@ $("prForm").addEventListener("submit", async ev => {
         if (!(i.qty > 0)) { fieldError(i._raw.querySelector(".item-qty"), "Quantity must be 1 or more."); return; }
         if (!(i.price >= 0) || Number.isNaN(i.price)) { fieldError(i._raw.querySelector(".item-price"), "Enter the unit price."); return; }
     }
+    if ($("fMop").value === "Others" && !splitOn && !$("fRemarks").value.trim()) { fieldError($("fRemarks"), "Enter the reason for Others (for example: Paid by check from the parish)."); return; }
     const pr = Number($("fPr").value);
     const entry = {
         id: `pr_${pr}`,
@@ -1222,7 +1229,8 @@ $("prForm").addEventListener("submit", async ev => {
         items: items.map(({ desc, qty, price }) => ({ desc, qty, price })),
         updatedAt: Date.now()
     };
-    if (entry.mop === "Cash" || entry.mop === "Split") { const rm = $("fRemarks").value.trim(); if (rm) entry.remarks = rm; }
+    if (entry.mop === "Cash" || entry.mop === "Split" || entry.mop === "Others") { const rm = $("fRemarks").value.trim(); if (rm) entry.remarks = rm; }
+    if (entry.mop === "Others") { entry.mopRef = ""; entry.mopBank = ""; }
     if (entry.mop === "Online Payment") { const ch = readChannel($("fChannel"), $("fChannelNew")); if (ch) entry.mopChannel = ch; }
     if (splitOn) {
         const total = entryTotal(entry);
@@ -1361,6 +1369,7 @@ function monthHeaderHtml(m, starts, byBooklet) {
                     <span class="mh-badge${vCls}" title="Booklets fully encoded and fully checked: ${verified} of ${starts.length}. Receipts checked: ${checkedN} of ${entryN}.">${verified === starts.length ? `<i class="ri-checkbox-circle-fill"></i> ` : ""}Verified ${verified}/${starts.length} \u00B7 Checked ${checkedN}/${entryN}</span>
                     <span class="mh-pay" title="Cash payments"><i class="ri-money-dollar-circle-line"></i> Cash <b>${peso(split.cash)}</b></span>
                     <span class="mh-pay" title="Online payments"><i class="ri-smartphone-line"></i> Online <b>${peso(split.online)}</b></span>
+                    ${split.others > 0 ? `<span class="mh-pay" title="Paid with Others"><i class="ri-more-2-line"></i> Others <b>${peso(split.others)}</b></span>` : ""}
                     <span class="bk-total mh-total" title="Sales this month">${peso(sales)}</span>
                 </div>
             </td>
@@ -1614,8 +1623,9 @@ function renderVerifiedSection() {
                 ${verifyTime(s)}
             </div>
             <div class="vbt-status">
-                <span class="bk-badge verified"><i class="ri-checkbox-circle-fill"></i> ${st.complete ? "Verified" : "All checked"}</span>
+                <span class="bk-badge verified"><i class="ri-checkbox-circle-fill"></i>                 ${st.complete ? "Verified" : "All checked"}</span>
                 ${cashBadgeHtml(s)}
+                ${split.others > 0 ? `<span class="bk-badge partial" title="Paid with Others">Others ${peso(split.others)}</span>` : ""}
             </div>
             <span class="vbt-num vbt-cash" data-label="Cash">${peso(split.cash)}</span>
             <span class="vbt-num vbt-online" data-label="Online">${peso(split.online)}</span>
@@ -1679,7 +1689,8 @@ function renderBookletSummary(rows) {
     const byBook = new Map();
     rows.forEach(r => { const b = bookletStart(r.pr); if (!byBook.has(b)) byBook.set(b, []); byBook.get(b).push(r); });
     if (!byBook.size) { box.innerHTML = ""; return; }
-    let cash = 0, online = 0, receipts = 0;
+    let cash = 0, online = 0, others = 0, receipts = 0;
+    const hasOth = [...byBook.values()].some(rs => paymentSplit(rs).others > 0); // an Others column only when something was paid with Others
     // Same month grouping as the table above (a booklet belongs to the month of its latest receipt).
     const bookletMonth = new Map();
     entries.forEach(x => {
@@ -1695,35 +1706,35 @@ function renderBookletSummary(rows) {
     const mKeys = [...byMonth.keys()].sort((x, y) => (x === "") - (y === "") || (prSortDesc ? y.localeCompare(x) : x.localeCompare(y)));
     const body = mKeys.map(m => {
         const starts = byMonth.get(m);
-        let mCash = 0, mOnline = 0, mReceipts = 0;
+        let mCash = 0, mOnline = 0, mOthers = 0, mReceipts = 0;
         const bookletRows = starts.map(start => {
             const rs = byBook.get(start);
             const split = paymentSplit(rs);
             const count = new Set(rs.map(r => r.pr)).size;
-            mCash = round2(mCash + split.cash); mOnline = round2(mOnline + split.online); mReceipts += count;
+            mCash = round2(mCash + split.cash); mOnline = round2(mOnline + split.online); mOthers = round2(mOthers + split.others); mReceipts += count;
             return `<tr data-summary-booklet="${start}" title="Click to show this booklet in the table">
             <td><b>${esc(bookletLabel(start))}</b></td>
             <td class="num">${count} / ${BOOKLET_SIZE}</td>
             <td>${reviewBadgeHtml(start) || "-"}</td>
             <td>${cashBadgeHtml(start)}</td>
             <td class="num">${money(split.cash)}</td>
-            <td class="num">${money(split.online)}</td>
-            <td class="num"><b>${money(round2(split.cash + split.online))}</b></td></tr>`;
+            <td class="num">${money(split.online)}</td>${hasOth ? `<td class="num">${money(split.others)}</td>` : ""}
+            <td class="num"><b>${money(round2(split.cash + split.online + split.others))}</b></td></tr>`;
         });
-        cash = round2(cash + mCash); online = round2(online + mOnline); receipts += mReceipts;
+        cash = round2(cash + mCash); online = round2(online + mOnline); others = round2(others + mOthers); receipts += mReceipts;
         const collapsed = collapsedMonths.has(m);
         return `<tr class="sum-month" data-sum-month="${esc(m)}" title="Click to ${collapsed ? "expand" : "collapse"} ${esc(monthLabel(m))}">
             <td><i class="${collapsed ? "ri-arrow-right-s-line" : "ri-arrow-down-s-line"}"></i> <b>${esc(monthLabel(m))}</b> <span class="bk-count">${starts.length} booklet${starts.length === 1 ? "" : "s"}</span></td>
             <td class="num">${mReceipts}</td><td></td><td></td>
-            <td class="num">${money(mCash)}</td><td class="num">${money(mOnline)}</td>
-            <td class="num"><b>${money(round2(mCash + mOnline))}</b></td></tr>` + (collapsed ? "" : bookletRows.join(""));
+            <td class="num">${money(mCash)}</td><td class="num">${money(mOnline)}</td>${hasOth ? `<td class="num">${money(mOthers)}</td>` : ""}
+            <td class="num"><b>${money(round2(mCash + mOnline + mOthers))}</b></td></tr>` + (collapsed ? "" : bookletRows.join(""));
     }).join("");
     box.innerHTML = `
         <h3>Summary</h3>
         <div class="table-container"><table class="bk-summary-table">
-            <thead><tr><th>Booklet</th><th class="num">Receipts</th><th>Verified</th><th>Cash count</th><th class="num">Cash</th><th class="num">Online</th><th class="num">Total</th></tr></thead>
+            <thead><tr><th>Booklet</th><th class="num">Receipts</th><th>Verified</th><th>Cash count</th><th class="num">Cash</th><th class="num">Online</th>${hasOth ? `<th class="num">Others</th>` : ""}<th class="num">Total</th></tr></thead>
             <tbody>${body}</tbody>
-            <tfoot><tr><td><b>All booklets</b></td><td class="num">${receipts}</td><td></td><td></td><td class="num">${money(cash)}</td><td class="num">${money(online)}</td><td class="num"><b>${money(round2(cash + online))}</b></td></tr></tfoot>
+            <tfoot><tr><td><b>All booklets</b></td><td class="num">${receipts}</td><td></td><td></td><td class="num">${money(cash)}</td><td class="num">${money(online)}</td>${hasOth ? `<td class="num">${money(others)}</td>` : ""}<td class="num"><b>${money(round2(cash + online + others))}</b></td></tr></tfoot>
         </table></div>`;
 }
 $("bkSummary").addEventListener("click", ev => {
@@ -1819,6 +1830,7 @@ function bookletCardHtml(start, rows) {
             <div class="cv-pay">
                 <span class="pay cash"><i class="ri-money-dollar-circle-line"></i> Cash <b>${peso(split.cash)}</b></span>
                 <span class="pay online"><i class="ri-smartphone-line"></i> Online <b>${peso(split.online)}</b></span>
+                ${split.others > 0 ? `<span class="pay others" title="Paid with Others"><i class="ri-more-2-line"></i> Others <b>${peso(split.others)}</b></span>` : ""}
                 <span class="bk-total">${peso(sales)}</span>
             </div>
             <div class="cv-actions">${actions}</div>
@@ -2143,6 +2155,7 @@ function bookletHeaderHtml(start, rowsInBooklet) {
                         <span class="bk-pay">
                             <span class="pay cash" title="Cash payments"><i class="ri-money-dollar-circle-line"></i> Cash <b>${peso(split.cash)}</b></span>
                             <span class="pay online" title="${esc(onlineTip)}"><i class="ri-smartphone-line"></i> Online <b>${peso(split.online)}</b></span>
+                            ${split.others > 0 ? `<span class="pay others" title="Paid with Others"><i class="ri-more-2-line"></i> Others <b>${peso(split.others)}</b></span>` : ""}
                         </span>
                         <span class="bk-total" title="Booklet total">${peso(sales)}</span>
                     </div>
@@ -2995,7 +3008,8 @@ function receiptPaperHtml(e) {
     const hasCash = pays.some(p => !p.method || p.method === "Cash");
     const check = pays.find(p => /^che(que|ck)$/i.test(p.method));
     const bank = pays.find(p => p.method === "Bank Transfer");
-    const online = pays.filter(p => p.method && !["Cash", "Check", "Cheque", "Bank Transfer"].includes(p.method));
+    const online = pays.filter(p => p.method && !["Cash", "Check", "Cheque", "Bank Transfer", "Others"].includes(p.method));
+    const allOthers = pays.every(p => p.method === "Others");
     const chanOf = p => (p.channel || "").trim();
     const invoiceRef = online.map(p => `${chanOf(p) ? chanOf(p) + " " : ""}${(p.ref || "").trim() || (chanOf(p) ? "" : p.method)}${multi ? " (" + money(p.amount) + ")" : ""}`).join(", ");
     const chanNames = [...new Set(online.map(chanOf).filter(Boolean))].join(", ");
@@ -3015,7 +3029,7 @@ function receiptPaperHtml(e) {
     const cashPays = pays.filter(p => !p.method || p.method === "Cash");
     const splitPay = cashPays.length > 0 && !allCash;
     const onlineName = (splitPay ? "Cash + " : "") + onlineLabel;
-    const regName = allCash ? `Cash - ${e.buyer || "Anonymous"}` : named ? `${onlineName} - ${e.buyer.trim()}` : onlineName;
+    const regName = allOthers ? `Others - ${e.buyer || "Anonymous"}` : allCash ? `Cash - ${e.buyer || "Anonymous"}` : named ? `${onlineName} - ${e.buyer.trim()}` : onlineName;
     const cashLines = splitPay ? cashPays.map(p => `<div class="pp-invoice"><span class="ink fill">Cash (${money(p.amount)})</span></div>`).join("") : "";
     const lines = rows.map(r => `<div class="pp-row"><span class="ink">${esc(r.text)}</span><span class="ink amt">${esc(r.amt)}</span></div>`).join("");
 
@@ -3327,7 +3341,7 @@ function summaryHtml(bookEntries) {
             <div class="rs-mark void"><span class="mark-tag void">VOID</span> ${s.void.length ? `<b>${s.void.length}</b> <span class="rs-nums">${esc(s.voidText)}</span>` : `<span class="rs-nums none">none</span>`}</div>
             <div class="rs-mark unused"><span class="mark-tag unused">NOT USED</span> ${s.unused.length ? `<b>${s.unused.length}</b> <span class="rs-nums">${esc(s.unusedText)}</span>` : `<span class="rs-nums none">none</span>`}</div>
         </div>
-        <div class="rs-grid"><div class="rs-left">${section("CASH", s.cash, "cash")}${section("ONLINE PAYMENT", s.online, "online")}</div>${cashCountHtml(rv.start, s.cash.total)}</div>`;
+        <div class="rs-grid"><div class="rs-left">${section("CASH", s.cash, "cash")}${section("ONLINE PAYMENT", s.online, "online")}${s.others && s.others.rows.length ? section("OTHERS", s.others, "others") : ""}</div>${cashCountHtml(rv.start, s.cash.total)}</div>`;
 }
 
 // PDF / XLSX downloads of the verified booklet (see export.js).
@@ -3378,6 +3392,7 @@ function renderReviewSummary(seq, prog) {
             <table class="rs-totalsbox" aria-label="Sales totals">
                 <tr><th>Cash Sales</th><td>${money(split.cash)}</td></tr>
                 <tr><th>Online Payment</th><td>${money(split.online)}</td></tr>
+                ${split.others > 0 ? `<tr><th>Others</th><td>${money(split.others)}</td></tr>` : ""}
                 <tr><th>Total Sales</th><td>${money(sales)}</td></tr>
             </table>
         </div>

@@ -4,9 +4,11 @@ import { flatten, money, round2, itemColor, categoryGroups, withMarks, markLabel
 // Last column of the booklet log: payment text for online / split receipts; cash receipts show their remark instead. A split PR's remark is a second line.
 const isSplitEntry = e => Array.isArray(e.payments) && e.payments.length > 0;
 const cashLike = r => !r.mop || r.mop === "Cash";
+const isOthers = r => !!r.entry && r.entry.mop === "Others";
 function mopCell(r) {
     if (!r.first) return "";
     if (cashLike(r)) return r.remarks ? `Remarks: ${r.remarks}` : "";
+    if (isOthers(r)) return r.remarks ? `OTHERS\nReason: ${r.remarks}` : "OTHERS"; // the reason is a second line
     return r.remarks && isSplitEntry(r.entry) ? `${r.mop}\nRemarks: ${r.remarks}` : r.mop;
 }
 // Receipt rows plus a row for every void / not-used PR number of the booklet, in PR order (s.void / s.unused come from markSummary).
@@ -70,7 +72,7 @@ const dashDate = s => String(s).replace(/(\d{1,2})\/(\d{1,2})\/(\d{4})/g, (_, m,
 function topSheetRows(s) {
     const rows = [], kinds = [];
     const add = (cells, kind) => { rows.push(cells); kinds.push(kind); };
-    [["CASH", s.cash], ["ONLINE PAYMENT", s.online]].forEach(([label, sec], i) => {
+    [["CASH", s.cash], ["ONLINE PAYMENT", s.online], ...(s.others && s.others.rows.length ? [["OTHERS", s.others]] : [])].forEach(([label, sec], i) => {
         if (i) add(["", "", "", ""], "gap");
         add([label, "", "", ""], "band");
         add(["ITEM NAME", "QTY", "Selling Price", "Total"], "head");
@@ -80,7 +82,7 @@ function topSheetRows(s) {
             add(["", "", "", ""], "gap");
         });
         add(["TOTAL", "", "", money(sec.total)], "total");
-        if (i === 1) (s.channels || []).forEach(c => add([`   ${c.channel}`, "", "", money(c.total)], "chan")); // online total per channel
+        if (label === "ONLINE PAYMENT") (s.channels || []).forEach(c => add([`   ${c.channel}`, "", "", money(c.total)], "chan")); // online total per channel
     });
     return { rows, kinds };
 }
@@ -201,12 +203,14 @@ function drawBookletSummary(doc, s, bookEntries, counts, preparedBy) {
     const chans = s.channels || [];
     const leftNeed = 60 + chans.length * 14 + 24 + noteLines.length * 11 + 32 + 84 + 10;
     if (y + Math.max(80, ((counted.length || counts.length) + 2) * 17, leftNeed) > 780) { doc.addPage(); y = 40; }
-    const sales = round2(s.cash.total + s.online.total);
+    const hasOth = !!(s.others && s.others.rows.length);
+    const sales = round2(s.cash.total + s.online.total + (hasOth ? s.others.total : 0));
     const topY = y;
     doc.autoTable({
         startY: topY, margin: { left: 30, right: 330 }, theme: "plain", styles: { fontSize: 10, fontStyle: "bold", textColor: 0 },
         body: [["Cash Sales", money(s.cash.total)], ["Online Payment", money(s.online.total)],
             ...chans.map(c => [{ content: `    ${c.channel}`, styles: { fontStyle: "italic", fontSize: 9 } }, { content: money(c.total), styles: { fontStyle: "italic", fontSize: 9 } }]),
+            ...(hasOth ? [["Others", money(s.others.total)]] : []),
             ["Total Sales", money(sales)]],
         columnStyles: { 1: { halign: "right" } },
     });
@@ -299,11 +303,13 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
     top.getCell("C1").value = `Date: ${dashDate(s.dateRange)}`;
     top.getCell("A1").font = top.getCell("C1").font = { bold: true, size: 12 };
     const { rows: tRows, kinds } = topSheetRows(s);
-    let r = 3;
+    let r = 3, bandNo = 0;
+    const secList = [s.cash, s.online, s.others];
     tRows.forEach((cells, i) => {
         const k = kinds[i];
-        if (k === "gap" && kinds[i + 1] === "band") { r += 1; return; } // space between CASH and ONLINE PAYMENT
-        const sec = i < kinds.indexOf("band", 1) ? s.cash : s.online;
+        if (k === "gap" && kinds[i + 1] === "band") { r += 1; return; } // space between the sections
+        if (k === "band") bandNo += 1;
+        const sec = secList[Math.max(0, bandNo - 1)];
         const rawRow = k === "item" ? sec.rows.find(x => !x.split && x.desc === cells[0] && money(x.price) === cells[2]) : k === "split" ? sec.rows.find(x => x.split && x.desc === cells[0]) : null;
         const chanRow = k === "chan" ? (s.channels || []).find(x => `   ${x.channel}` === cells[0]) : null;
         const vals = rawRow ? [rawRow.desc, rawRow.qty, rawRow.price, rawRow.total] : k === "total" ? ["TOTAL", "", "", sec.total] : chanRow ? [cells[0], "", "", chanRow.total] : cells;
@@ -336,7 +342,7 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
     rows.forEach((x, i) => {
         if (x.mark) return;
         colorItemCell(bk.getCell(2 + i, 4), x.desc);
-        if (x.first && x.remarks && (cashLike(x) || isSplitEntry(x.entry))) { const c = bk.getCell(2 + i, 9); if (cashLike(x)) c.font = { italic: true }; c.alignment = { ...(c.alignment || {}), wrapText: true, vertical: "middle" }; } // remark (cash: italic; split: second line)
+        if (x.first && x.remarks && (cashLike(x) || isSplitEntry(x.entry) || isOthers(x))) { const c = bk.getCell(2 + i, 9); if (cashLike(x)) c.font = { italic: true }; c.alignment = { ...(c.alignment || {}), wrapText: true, vertical: "middle" }; } // remark (cash: italic; split: second line)
     });
     bk.getCell(r, 1).value = "*** NOTHING FOLLOWS ***";
     bk.mergeCells(r, 1, r, 9);
@@ -345,9 +351,10 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
     r += 2;
 
     // Totals on the left, cash count on the right (same side-by-side layout as the PDF).
-    const sales = round2(s.cash.total + s.online.total);
+    const hasOth = !!(s.others && s.others.rows.length);
+    const sales = round2(s.cash.total + s.online.total + (hasOth ? s.others.total : 0));
     const totalLines = [["Cash Sales", s.cash.total], ["Online Payment", s.online.total],
-        ...(s.channels || []).map(c => [`    ${c.channel}`, c.total, true]), ["Total Sales", sales]];
+        ...(s.channels || []).map(c => [`    ${c.channel}`, c.total, true]), ...(hasOth ? [["Others", s.others.total]] : []), ["Total Sales", sales]];
     totalLines.forEach(([label, amount, sub], i) => {
         const lc = bk.getCell(r + i, 1), ac = bk.getCell(r + i, 4);
         lc.value = label; ac.value = amount;

@@ -288,7 +288,7 @@ tr.booklet-head:hover > td { background: var(--color-bg-hover); }
 }
 .pay b { color: var(--color-text-main); font-variant-numeric: tabular-nums; }
 .pay.cash i { color: var(--color-success); }
-.pay.online i { color: var(--color-primary); }
+.pay.online i { color: var(--color-primary); } .pay.others i { color: var(--color-text-muted); }
 .bk-total { font-weight: 700; min-width: 5.5rem; text-align: right; color: var(--color-primary); font-variant-numeric: tabular-nums; }
 .inline-field { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; color: var(--color-text-muted); }
 .inline-field input { width: auto; }

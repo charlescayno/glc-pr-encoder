@@ -623,3 +623,42 @@ assert.equal(normBank(undefined), '');
     assert.equal(text(done).includes('Verified on: 10/5/2026'), true, 'Excel shows the verified date');
     assert.equal(text([done[0], mk(60003, {})]).includes('Verified on'), false);
 }
+
+// Others payment mode: own bucket, reason in remarks, own totals line
+{
+    const { buildSummaryWorkbook } = await import('./export.js');
+    const { createRequire } = await import('node:module');
+    const ExcelJS = createRequire(import.meta.url)('./vendor/exceljs.min.js');
+    const mk = (pr, mop, extra = {}) => ({ id: 'pr_' + pr, pr, date: '2026-10-04', buyer: 'A', mop, mopRef: '', items: [{ desc: 'Real Talk', qty: 2, price: 25 }], ...extra });
+    const es = [mk(61001, 'Cash'), mk(61002, 'Online Payment', { mopChannel: 'GCash' }), mk(61003, 'Others', { remarks: 'Paid by check from the parish' })];
+    const sp = paymentSplit(flatten(es));
+    assert.equal(sp.cash + '|' + sp.online + '|' + sp.others, '50|50|50', 'Others is its own bucket');
+    assert.equal(sp.byChannel[''] || 0, 0, 'Others is not an online channel');
+    const s = { ...bookletSummary(es), ...markSummary([], 61001), firstPr: 61001, lastPr: 61050 };
+    assert.equal(s.others.total + '|' + s.others.rows.length, '50|1');
+    assert.equal(s.online.total, 50, 'Online does not include Others');
+    assert.equal(summaryTSV(s).includes('OTHERS'), true, 'TSV has an OTHERS block');
+    assert.equal(summaryTSV({ ...bookletSummary([es[0]]), ...markSummary([], 61001), firstPr: 61001, lastPr: 61050 }).includes('OTHERS'), false, 'no Others block when unused');
+    // filter
+    assert.equal(filterEntries(es, { mop: 'Online Payment' }).map(e => e.pr).join(','), '61002', 'Online filter excludes Others');
+    assert.equal(filterEntries(es, { mop: 'Others' }).map(e => e.pr).join(','), '61003');
+    // sales summary total keeps every peso
+    const wk = salesSummary(es, 'month')[0];
+    assert.equal(wk.total + '|' + wk.others, '150|50');
+    // Excel: totals line and the reason cell
+    const wb = buildSummaryWorkbook(ExcelJS, s, es, [], 'Y');
+    let all = ''; wb.getWorksheet('PR Booklet').eachRow(r => r.eachCell(c => { all += ' | ' + c.value; }));
+    assert.equal(all.includes('| Others'), true, 'Excel totals have an Others line');
+    assert.equal(all.includes('OTHERS\nReason: Paid by check from the parish'), true, 'reason is the second line of the MOP cell');
+    let top = ''; wb.getWorksheet('TOP Sheet').eachRow(r => r.eachCell(c => { top += ' | ' + c.value; }));
+    assert.equal(top.includes('| OTHERS'), true, 'TOP sheet has an OTHERS band');
+    // totals without Others are unchanged
+    const wb0 = buildSummaryWorkbook(ExcelJS, { ...bookletSummary([es[0], es[1]]), ...markSummary([], 61001), firstPr: 61001, lastPr: 61050 }, [es[0], es[1]], [], 'Y');
+    let all0 = ''; wb0.getWorksheet('PR Booklet').eachRow(r => r.eachCell(c => { all0 += ' | ' + c.value; }));
+    assert.equal(all0.includes('| Others'), false);
+    // import: exported two-line cell and the old "OTHERS REF # note"
+    const back = parseSheet('10/4/2026\t61003\tA\tReal Talk\t2\t25\t50.00\t50.00\t"OTHERS\nReason: Paid by check from the parish"').entries[0];
+    assert.equal(back.mop + '|' + back.remarks + '|' + back.mopRef, 'Others|Paid by check from the parish|', 'import reads the reason');
+    const old = parseSheet('10/4/2026\t61004\tA\tReal Talk\t2\t25\t50.00\t50.00\tOTHERS REF # donated item').entries[0];
+    assert.equal(old.mop + '|' + old.remarks + '|' + old.mopRef, 'Others|donated item|', 'old Others reference becomes the reason');
+}

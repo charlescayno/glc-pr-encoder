@@ -224,14 +224,15 @@ export function itemShortcut(catalog, item) {
     const hit = pref.find(c => { const r = resolveShortcut(catalog, c); return r.items.length === 1 && r.items[0] === item; });
     return hit || pref.find(Boolean) || '';
 }
-// Cash vs online split of flattened rows. Online = every non-cash MOP (Invoice, GCash, Maya, Bank Transfer, ...).
+// Cash vs online vs others split of flattened rows. Online = every non-cash MOP except Others (Invoice, GCash, Maya, Bank Transfer, ...).
 // An empty MOP (older receipts) counts as cash.
 // Split PRs add each payment's own amount to cash or online.
 export function paymentSplit(rows) {
-    const out = { cash: 0, online: 0, byMethod: {}, byChannel: {} };
+    const out = { cash: 0, online: 0, others: 0, byMethod: {}, byChannel: {} };
     const add = (m, amount, channel = '') => {
         out.byMethod[m] = round2((out.byMethod[m] || 0) + amount);
         if (m === 'Cash') out.cash = round2(out.cash + amount);
+        else if (m === 'Others') out.others = round2(out.others + amount); // its own line: not cash, not online
         else {
             out.online = round2(out.online + amount);
             const c = String(channel || '').trim(); // '' = online payment without a channel
@@ -255,11 +256,11 @@ export function paymentSplit(rows) {
 function entryHasMop(e, mop) {
     if (mop.startsWith('channel:')) { // one online channel, e.g. "channel:GCash"
         const ch = mop.slice(8).toLowerCase();
-        const is = (m, c) => !!m && m !== 'Cash' && m !== 'Split' && String(c || '').trim().toLowerCase() === ch;
+        const is = (m, c) => !!m && m !== 'Cash' && m !== 'Split' && m !== 'Others' && String(c || '').trim().toLowerCase() === ch;
         return is(e.mop, e.mopChannel) || (e.payments || []).some(p => is(p.method, p.channel));
     }
     // "Online Payment" = any non-cash method (GCash, bank transfer, invoice, ...).
-    const same = m => mop === 'Online Payment' ? !!m && m !== 'Cash' && m !== 'Split' : (m === mop || (mop === 'Cheque' && m === 'Check'));
+    const same = m => mop === 'Online Payment' ? !!m && m !== 'Cash' && m !== 'Split' && m !== 'Others' : (m === mop || (mop === 'Cheque' && m === 'Check'));
     return same(e.mop) || (e.payments || []).some(p => same(p.method));
 }
 
@@ -532,9 +533,9 @@ export function parseSheet(text) {
             warnings.push(`PR ${cur.pr}, ${desc}: sheet total ${lineTotal.toFixed(2)}, but qty x price is ${round2(q * p).toFixed(2)}`);
         }
         cur.items.push({ desc, qty: q, price: p });
-        const sp = /^(.*?)\s*\u00a6\s*remarks?\s*:\s*(.+)$/i.exec(mop || ''); // split PR: payment text, then its remark
+        const sp = /^(.*?)\s*\u00a6\s*(?:remarks?|reason)\s*:\s*(.+)$/i.exec(mop || ''); // split / Others PR: payment text, then its remark or reason
         if (sp) { mop = sp[1]; if (!cur.remarks) cur.remarks = sp[2].trim(); }
-        const rm = /^remarks?\s*:\s*(.+)$/i.exec(mop || ''); // a cash remark written by the export ("Remarks: Paid in advance"), not a payment type
+        const rm = /^(?:remarks?|reason)\s*:\s*(.+)$/i.exec(mop || ''); // a cash remark written by the export ("Remarks: Paid in advance"), not a payment type
         if (rm) { if (!cur.remarks) cur.remarks = rm[1].trim(); }
         else if (mop && cur.mop === 'Cash' && !cur.payments) {
             const split = parseSplit(mop);
@@ -544,6 +545,7 @@ export function parseSheet(text) {
                 if (lab.method !== 'Cash') {
                     cur.mop = lab.method;
                     cur.mopRef = lab.ref;
+                    if (lab.method === 'Others') { if (lab.ref && !cur.remarks) cur.remarks = lab.ref; cur.mopRef = ''; } // the reason lives in the remarks
                     if (lab.bank) cur.mopBank = lab.bank;
                     if (lab.channel) cur.mopChannel = lab.channel;
                 }
@@ -585,7 +587,7 @@ export function channelTotals(entries) {
 }
 export function bookletSummary(entries) {
     const sorted = sortEntries(entries);
-    const sections = { cash: new Map(), online: new Map() };
+    const sections = { cash: new Map(), online: new Map(), others: new Map() };
     const add = (kind, desc, price, qty) => {
         if (!(qty > 0)) return;
         const key = desc + '\u0000' + price;
@@ -598,7 +600,7 @@ export function bookletSummary(entries) {
     for (const e of sorted) {
         const pays = Array.isArray(e.payments) && e.payments.length ? e.payments : null;
         if (!pays) {
-            const kind = !(e.mop || '').trim() || e.mop === 'Cash' ? 'cash' : 'online';
+            const kind = !(e.mop || '').trim() || e.mop === 'Cash' ? 'cash' : e.mop === 'Others' ? 'others' : 'online';
             (e.items || []).forEach(i => add(kind, i.desc, i.price, i.qty));
             continue;
         }
@@ -628,6 +630,7 @@ export function bookletSummary(entries) {
     return {
         cash: finish(sections.cash, splits.cash),
         online: finish(sections.online, splits.online),
+        others: finish(sections.others, []), // shown only when a receipt was paid with Others
         channels: SHOW_CHANNEL_TOTALS ? channelTotals(entries) : [],
         firstPr: prs.length ? Math.min(...prs) : null,
         lastPr: prs.length ? Math.max(...prs) : null,
@@ -645,7 +648,7 @@ export function summaryTSV(s) {
         ...(title === 'ONLINE PAYMENT' ? (s.channels || []).map(c => [`  ${c.channel}`, '', '', money(c.total)]) : []), [],
     ];
     return [[`PR No.: ${s.firstPr}-${s.lastPr}`, '', '', `Date: ${s.dateRange}`], [],
-        ...block('CASH', s.cash), ...block('ONLINE PAYMENT', s.online),
+        ...block('CASH', s.cash), ...block('ONLINE PAYMENT', s.online), ...(s.others && s.others.rows.length ? block('OTHERS', s.others) : []),
         ...(s.voidText ? [['VOID', s.voidText]] : []), ...(s.unusedText ? [['NOT USED', s.unusedText]] : [])].map(r => r.join('\t')).join('\n');
 }
 
@@ -741,7 +744,7 @@ export function salesSummary(entries, kind = 'week') {
         return {
             key: g.key, from: g.from, to: g.to, label: g.label,
             receipts: g.entries.length, firstPr: Math.min(...prs), lastPr: Math.max(...prs),
-            units, cash: split.cash, online: split.online, total: round2(split.cash + split.online),
+            units, cash: split.cash, online: split.online, others: split.others, total: round2(split.cash + split.online + split.others),
             categories: [...cats.values()],
             items: [...items.values()].sort((a, b) => SALES_CATEGORIES.indexOf(a.category) - SALES_CATEGORIES.indexOf(b.category) || a.desc.localeCompare(b.desc)),
         };
@@ -750,11 +753,12 @@ export function salesSummary(entries, kind = 'week') {
 
 export function salesSummaryCSV(periods, kind = 'week') {
     const q = s => `"${String(s).replace(/"/g, '""')}"`;
-    const head = [kind === 'month' ? 'MONTH' : 'WEEK', 'RECEIPTS', 'UNITS SOLD', ...SALES_CATEGORIES.map(c => c + ' (UNITS)'), 'CASH', 'ONLINE', 'TOTAL SALES'];
-    const line = p => [p.label, p.receipts, p.units, ...p.categories.map(c => c.units), p.cash.toFixed(2), p.online.toFixed(2), p.total.toFixed(2)];
+    const hasOthers = periods.some(p => p.others > 0); // the OTHERS column appears only when something was paid with Others
+    const head = [kind === 'month' ? 'MONTH' : 'WEEK', 'RECEIPTS', 'UNITS SOLD', ...SALES_CATEGORIES.map(c => c + ' (UNITS)'), 'CASH', 'ONLINE', ...(hasOthers ? ['OTHERS'] : []), 'TOTAL SALES'];
+    const line = p => [p.label, p.receipts, p.units, ...p.categories.map(c => c.units), p.cash.toFixed(2), p.online.toFixed(2), ...(hasOthers ? [(p.others || 0).toFixed(2)] : []), p.total.toFixed(2)];
     const sum = f => round2(periods.reduce((s, p) => s + f(p), 0));
     const total = ['TOTAL', sum(p => p.receipts), sum(p => p.units), ...SALES_CATEGORIES.map((_, i) => sum(p => p.categories[i].units)),
-        sum(p => p.cash).toFixed(2), sum(p => p.online).toFixed(2), sum(p => p.total).toFixed(2)];
+        sum(p => p.cash).toFixed(2), sum(p => p.online).toFixed(2), ...(hasOthers ? [sum(p => p.others || 0).toFixed(2)] : []), sum(p => p.total).toFixed(2)];
     return [head, ...periods.map(line), total].map(r => r.map(q).join(',')).join('\r\n');
 }
 
@@ -927,7 +931,7 @@ export function analytics(entries, marks = [], { from = '', to = '' } = {}) {
     const es = entries.filter(e => e.date && (!from || e.date >= from) && (!to || e.date <= to));
     const rows = flatten(es);
     const split = paymentSplit(rows);
-    const total = round2(split.cash + split.online);
+    const total = round2(split.cash + split.online + split.others);
     const units = round2(rows.reduce((s, r) => s + r.qty, 0));
 
     const dayMap = new Map(), wd = Array.from({ length: 7 }, () => ({ total: 0, receipts: 0, days: new Set() }));
@@ -964,7 +968,7 @@ export function analytics(entries, marks = [], { from = '', to = '' } = {}) {
     }
     return {
         from: days.length ? days[0].date : '', to: days.length ? days[days.length - 1].date : '',
-        receipts: es.length, units, total, cash: split.cash, online: split.online,
+        receipts: es.length, units, total, cash: split.cash, online: split.online, others: split.others,
         avgReceipt: es.length ? round2(total / es.length) : 0,
         avgItems: es.length ? round2(rows.length / es.length) : 0,
         activeDays: days.length, bestDay, biggest, days,
@@ -991,7 +995,7 @@ export function diffEntries(a, b) {
     f('Date', a.date, b.date);
     f('Buyer', a.buyer, b.buyer);
     f('Payment', mopText(a), mopText(b));
-    f('Remarks', a.remarks, b.remarks);
+    f(a.mop === 'Others' || b.mop === 'Others' ? 'Reason' : 'Remarks', a.remarks, b.remarks);
     const key = i => `${i.desc}`;
     const am = new Map((a.items || []).map(i => [key(i), i]));
     const bm = new Map((b.items || []).map(i => [key(i), i]));
