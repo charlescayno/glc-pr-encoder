@@ -1,7 +1,7 @@
 import { downloadBookletPdf, viewBookletPdf, printBookletPdf, downloadSummaryXlsx } from "./export.js";
 import { renderSalesSheet } from "./sales-sheet.js";
 import { renderAnalytics } from "./analytics.js";
-import { dateFarFromBooklet, itemColor, markSummary, bookletSummary, summaryTSV, parseSheet, importChanges, skipMarked, withMarks, markLabel } from "./logic.js";
+import { dateFarFromBooklet, itemColor, markSummary, bookletSummary, summaryTSV, parseSheet, importChanges, skipMarked, withMarks, markLabel, normBank } from "./logic.js";
 import { SHEET_0920 } from "./seed-sheet.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
 import {
@@ -1217,7 +1217,7 @@ $("prForm").addEventListener("submit", async ev => {
         buyer: $("fBuyer").value.trim() || "Anonymous",
         mop: $("fMop").value,
         mopRef: $("fRef").value.trim(),
-        mopBank: $("fBank").value.trim(),
+        mopBank: normBank($("fBank").value),
         items: items.map(({ desc, qty, price }) => ({ desc, qty, price })),
         updatedAt: Date.now()
     };
@@ -1234,7 +1234,7 @@ $("prForm").addEventListener("submit", async ev => {
         entry.mopBank = "";
         entry.payments = [
             { method: "Cash", amount: cash },
-            { method: $("sMethod").value, amount: online, ref: $("sRef").value.trim(), bank: $("sBank").value.trim() }
+            { method: $("sMethod").value, amount: online, ref: $("sRef").value.trim(), bank: normBank($("sBank").value) }
         ];
         const sch = readChannel($("sChannel"), $("sChannelNew"));
         if (sch) entry.payments[1].channel = sch;

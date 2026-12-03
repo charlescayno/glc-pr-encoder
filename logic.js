@@ -18,6 +18,11 @@ export function fmtDate(iso) {
 // The online total is one line (no GCash / BDO / No channel rows under it). Set to true to show the per-channel split again in summaries, exports and analytics.
 export const SHOW_CHANNEL_TOTALS = false;
 // Online payment channels (the sub-option of Online Payment). The list can be extended from the form and is shared across devices.
+// Bank names typed in different casing / spacing: 'METRO BANK', 'Metro Bank' -> 'Metrobank'.
+export function normBank(s) {
+    const t = String(s == null ? '' : s).trim();
+    return /^metro\s*bank$/i.test(t) ? 'Metrobank' : t;
+}
 export const DEFAULT_CHANNELS = ['GCash', 'BPI', 'BDO', 'PSBank', 'Security Bank', 'Maribank', 'Atome', 'GoTyme', 'InstaPay'];
 // Channel name as typed -> the one in the list (case-insensitive), or the trimmed text itself.
 export function matchChannel(list, name) {
@@ -421,7 +426,7 @@ function parseMopLabel(text) {
     if (r) {
         const head = r[1].trim();
         const method = kindOf(head) || 'Invoice';
-        const bank = method === 'Bank Transfer' ? head.replace(/^bank\s*transfer\s*[-:\u2013]?\s*/i, '').trim() : '';
+        const bank = method === 'Bank Transfer' ? normBank(head.replace(/^bank\s*transfer\s*[-:\u2013]?\s*/i, '')) : '';
         const channel = method === 'Online Payment' ? head.replace(/^online\s*payment\s*[-:\u2013]?\s*/i, '').trim() : '';
         return { method, ref: r[2].trim(), bank, channel };
     }

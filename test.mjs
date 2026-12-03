@@ -4,7 +4,7 @@ const assert = {
     equal(a, b, m) { if (a !== b) throw new Error((m || "equal") + ": " + a + " !== " + b); },
     deepEqual(a, b) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error("deepEqual: " + JSON.stringify(a) + " vs " + JSON.stringify(b)); },
 };
-import { itemColor, flatten, toTSV, checkPr, nextPr, mopText, filterEntries, dateFarFromBooklet, buyerSuggestions, bookletStart, bookletLabel, bookletStats, bookletStarts, paymentSplit, resolveShortcut, reviewSequence, reviewProgress, pesoWords, bookletSummary, summaryTSV, markSummary, compressRanges, parseSheet, importChanges, analytics, skipMarked, withMarks, salesSummary, salesCategory, periodOf, salesSummaryCSV, sheetDescFor, salesMatrix, SHEET_ROWS, itemShortcut, itemCategory, prCategory, priceChanges, categoryGroups } from "./logic.js";
+import { itemColor, flatten, toTSV, checkPr, nextPr, mopText, filterEntries, dateFarFromBooklet, buyerSuggestions, bookletStart, bookletLabel, bookletStats, bookletStarts, paymentSplit, resolveShortcut, reviewSequence, reviewProgress, pesoWords, bookletSummary, summaryTSV, markSummary, compressRanges, parseSheet, importChanges, analytics, skipMarked, withMarks, salesSummary, salesCategory, periodOf, salesSummaryCSV, sheetDescFor, salesMatrix, SHEET_ROWS, itemShortcut, itemCategory, prCategory, priceChanges, categoryGroups, normBank } from "./logic.js";
 import { SHEET_0920 } from "./seed-sheet.js";
 
 const entries = [
@@ -577,4 +577,15 @@ console.log("all tests passed (including the exports)");
     assert.equal(o.count, 1); assert.equal(o.avgMs, min(4)); assert.equal(o.fastest.start, 42751);
     assert.equal(L.verificationOverview([mk(42751, base)]).count, 0);
     assert.equal(L.analytics(es, [], {}).verification.count, 1);
+}
+
+// Bank names: METRO BANK -> Metrobank (typed, split payment label, imported sheet)
+assert.equal(normBank(' METRO BANK '), 'Metrobank');
+assert.equal(normBank('Metro  Bank'), 'Metrobank');
+assert.equal(normBank('metrobank'), 'Metrobank');
+assert.equal(normBank('BDO'), 'BDO');
+assert.equal(normBank(undefined), '');
+{
+    const s = parseSheet('9/20/2026\t7\tAna\tReal Talk\t2\t25\t50.00\t50.00\tBANK TRANSFER - METRO BANK REF # 123');
+    assert.equal(s.entries[0].mopBank, 'Metrobank', 'import normalizes METRO BANK');
 }
