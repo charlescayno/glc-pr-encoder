@@ -881,7 +881,7 @@ function startEdit(id) {
         $("fMop").value = lg.method;
         $("fRef").value = e.mopRef || ""; $("fBank").value = e.mopBank || "";
         updateRefField();
-        $("fRemarks").value = lg.method === "Cash" ? (e.remarks || "") : lg.method === "Others" ? (e.remarks || e.mopRef || "") : ""; // an old Others receipt kept its reason in the reference
+        $("fRemarks").value = e.remarks || (lg.method === "Others" ? e.mopRef || "" : ""); // an old Others receipt kept its reason in the reference
         if (lg.method === "Others") $("fRef").value = "";
         setChannel($("fChannel"), $("fChannelNew"), lg.channel);
     }
@@ -919,10 +919,8 @@ function updateRefField() {
     $("fRef").placeholder = v === "Others" ? "Please specify" : "e.g. 689746";
     if (!show) $("fRef").value = "";
     const isOthers = v === "Others";
-    const remarksOn = v === "Cash" || v === "Split" || isOthers; // Notes / Remarks: receipts with a cash part, and the reason for Others
-    $("remarksField").classList.toggle("hidden", !remarksOn);
-    if (!remarksOn) $("fRemarks").value = "";
-    $("remarksLabel").textContent = isOthers ? "Note (required)" : "Notes / Remarks";
+    $("remarksField").classList.remove("hidden"); // every form of payment has a Note; it is required for Others
+    $("remarksLabel").textContent = isOthers ? "Note (required)" : "Note (optional)";
     $("fRemarks").placeholder = isOthers ? "e.g. Paid by check from the parish" : "e.g. Paid in advance";
     $("fRemarks").required = isOthers;
     const chan = v === "Online Payment";
@@ -1237,7 +1235,7 @@ $("prForm").addEventListener("submit", async ev => {
         items: items.map(({ desc, qty, price }) => ({ desc, qty, price })),
         updatedAt: Date.now()
     };
-    if (entry.mop === "Cash" || entry.mop === "Split" || entry.mop === "Others") { const rm = $("fRemarks").value.trim(); if (rm) entry.remarks = rm; }
+    { const rm = $("fRemarks").value.trim(); if (rm) entry.remarks = rm; } // the Note is kept for every form of payment
     if (entry.mop === "Others") { entry.mopRef = ""; entry.mopBank = ""; }
     if (entry.mop === "Online Payment") { const ch = readChannel($("fChannel"), $("fChannelNew")); if (ch) entry.mopChannel = ch; }
     if (splitOn) {

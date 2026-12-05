@@ -1003,7 +1003,7 @@ export function diffEntries(a, b) {
     f('Date', a.date, b.date);
     f('Buyer', a.buyer, b.buyer);
     f('Payment', mopText(a), mopText(b));
-    f(a.mop === 'Others' || b.mop === 'Others' ? 'Note' : 'Remarks', a.remarks, b.remarks);
+    f('Note', a.remarks, b.remarks);
     const key = i => `${i.desc}`;
     const am = new Map((a.items || []).map(i => [key(i), i]));
     const bm = new Map((b.items || []).map(i => [key(i), i]));

@@ -392,7 +392,7 @@ if (typeof process !== "undefined" && process.versions && process.versions.node)
     const back = parseSheet(pasted);
     assert.equal(back.entries.map(e => e.pr + e.buyer + e.items.length + e.mop).join(","), "55801Pinky Palaguittu2Cash,55803Gerry T. Torreja1Invoice", "receipts round-trip");
     assert.equal(back.marks.map(m => m.pr + m.status).join(","), "55802unused,55804void", "marks round-trip");
-    assert.equal(cell(rowOf(55801), 9), "Remarks: Paid in advance", "cash remark sits in the MOP column, first row only");
+    assert.equal(cell(rowOf(55801), 9), "Note: Paid in advance", "cash remark sits in the MOP column, first row only");
     assert.equal(cell(body.find(r => cell(r, 4) === "Accountability Card"), 9), "", "not repeated on the next item row");
     assert.equal(back.entries[0].remarks + "|" + back.entries[0].mop, "Paid in advance|Cash", "remark round-trips and does not turn the receipt into an online payment");
     assert.equal(back.skipped.length + "|" + back.warnings.length, "0|0", "nothing skipped or flagged");
@@ -405,7 +405,7 @@ if (typeof process !== "undefined" && process.versions && process.versions.node)
     assert.equal(raw.includes("(VOID)") && raw.includes("(Cancelled sheet, no sale)"), true, "PDF has the void row");
     assert.equal(raw.includes("NOT USED: 55802"), false, "PDF has no NOT USED note under the table");
     assert.equal(raw.includes("(VOID: 55804)"), true, "PDF keeps the VOID note");
-    assert.equal(raw.includes("(Remarks: Paid in advance)"), true, "PDF shows the cash remark");
+    assert.equal(raw.includes("(Note: Paid in advance)"), true, "PDF shows the cash remark");
     { // split PR with a remark: payment text, then the remark on a second line
         const sp = { id: "pr_55810", pr: 55810, date: "2026-10-05", buyer: "Ma. Victoria Cabigas", mop: "Split", remarks: "Balance next week",
             items: [{ desc: "GLC Graduation Fee", qty: 1, price: 1300 }],
@@ -416,7 +416,7 @@ if (typeof process !== "undefined" && process.versions && process.versions.node)
         assert.equal(flatten([sp])[0].mop, "Cash 1,000.00 + ONLINE PAYMENT - GCash REF # 553940 300.00", "payment text unchanged");
         const sws = buildSummaryWorkbook(ExcelJS, ss, ses, counts, "Y").getWorksheet("PR Booklet");
         const mcell = sws.getRow(2).getCell(9).value;
-        assert.equal(mcell, "Cash 1,000.00 + ONLINE PAYMENT - GCash REF # 553940 300.00\nRemarks: Balance next week", "two-line cell in Excel");
+        assert.equal(mcell, "Cash 1,000.00 + ONLINE PAYMENT - GCash REF # 553940 300.00\nNote: Balance next week", "two-line cell in Excel");
         assert.equal(sws.getRow(2).getCell(9).alignment.wrapText, true);
         assert.equal(sws.getRow(3).getCell(9).value, "", "a cash PR without remark stays blank");
         const sraw = (await buildBookletPdf(ss, ses, counts, "Y")).output();
