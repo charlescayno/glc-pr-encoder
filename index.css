@@ -716,7 +716,8 @@ tr.mark-row.void td.pr-no { text-decoration: line-through; }
 .rcpt-bottom { display: flex; justify-content: flex-end; align-items: flex-end; gap: 1rem; flex-wrap: wrap; }
 .pay-box { flex: 1 1 460px; max-width: 640px; border: 2px solid var(--rc-teal); border-radius: 0.3rem; overflow: hidden; }
 .pay-title { background: var(--rc-teal); color: #fff; font-weight: 700; font-size: 0.8rem; padding: 0.3rem 0.7rem; letter-spacing: 0.03em; }
-.pay-grid { display: grid; grid-template-columns: minmax(115px, 0.8fr) minmax(130px, 1fr) minmax(190px, 1.2fr); grid-template-areas: "mop slot ref" "note note void"; gap: 0.4rem 0.6rem; padding: 0.45rem 0.6rem 0.55rem; }
+.pay-grid { display: grid; grid-template-columns: 132px minmax(130px, 1fr) minmax(190px, 1.2fr); grid-template-areas: "mop note void"; gap: 0.4rem 0.6rem; padding: 0.45rem 0.6rem 0.55rem; }
+.pay-grid.has-ref { grid-template-areas: "mop slot ref" "note note void"; }
 /* The same three rows in every mode: MOP + channel/bank + reference, then the Note, then the rare Void / Not used buttons. */
 .pay-grid .f-mop { grid-area: mop; }
 .pay-grid #channelField, .pay-grid #bankField { grid-area: slot; }
@@ -730,7 +731,13 @@ tr.mark-row.void td.pr-no { text-decoration: line-through; }
 .pay-grid .split-toggle .btn-group { flex: 0 0 auto; }
 .pay-grid .split-toggle .btn-group { display: flex; gap: 0.3rem; }
 .pay-grid .split-toggle .btn-group .btn { flex: 1 1 0; padding: 0.3rem 0.5rem; font-size: 0.8rem; white-space: nowrap; }
-.pay-grid #remarksField.note-req input { border-color: var(--color-primary); box-shadow: 0 0 0 2px rgba(14, 165, 233, 0.25); }
+.pay-grid #remarksField.note-req input { border-color: var(--color-primary); }
+.pay-grid #remarksField.note-req > span::after { content: " *"; color: #dc2626; font-weight: 700; }
+.pay-split-hint { padding: 0.3rem 0.6rem; font-size: 0.78rem; background: rgba(217, 119, 6, 0.14); border-top: 1px solid rgba(217, 119, 6, 0.4); }
+.pay-split-hint button { border: 0; background: none; color: var(--color-primary); font-weight: 700; cursor: pointer; text-decoration: underline; padding: 0 0.2rem; }
+#prForm .pay-grid #voidBtn, #prForm .pay-grid #unusedBtn { color: var(--color-text-muted); border-color: rgba(128, 128, 128, 0.45); background: transparent; }
+#prForm .pay-grid #voidBtn:hover, #prForm .pay-grid #unusedBtn:hover { color: #b91c1c; border-color: #b91c1c; background: #fee2e2; }
+[data-theme="dark"] #prForm .pay-grid #voidBtn:hover, [data-theme="dark"] #prForm .pay-grid #unusedBtn:hover { color: #fecaca; border-color: #f87171; background: #450a0a; }
 @media (max-width: 720px) { .rcpt-right { align-items: flex-start; margin-left: 0; } .rcpt-right .hint { text-align: left; } }
 
 .pay-grid .field.hidden { display: none; }
@@ -1292,3 +1299,4 @@ tr.row-flash > td { animation: rowflash 2.5s ease-out; }
 .recent-toggle { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 0.3rem; }
 .recent-toggle i { font-size: 1.3rem; }
 .recent-collapsed #recentList, .recent-collapsed .card-head .hint { display: none; }
+@media (min-width: 721px) { .rcpt-top { min-height: 150px; } } /* the form below does not move when you switch the form of payment */

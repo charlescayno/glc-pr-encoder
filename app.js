@@ -747,6 +747,7 @@ function recalcSplit() {
 
 function toggleSplit(on) {
     splitOn = on;
+    $("paySplitHint").classList.toggle("hidden", !on);
     $("splitPanel").classList.toggle("hidden", !on);
     if (on) $("fMop").value = "Split";
     else if ($("fMop").value === "Split") $("fMop").value = "Cash";
@@ -920,9 +921,10 @@ function updateRefField() {
     if (!show) $("fRef").value = "";
     const isOthers = v === "Others";
     $("remarksField").classList.remove("hidden"); // every form of payment has a Note; it is required for Others
+    $("fMop").closest(".pay-grid").classList.toggle("has-ref", v === "Online Payment" || show || v === "Bank Transfer"); // Channel / Bank / Reference need the second row
     $("remarksField").classList.toggle("note-req", isOthers);
     $("remarksLabel").textContent = isOthers ? "Note (required)" : "Note (optional)";
-    $("fRemarks").placeholder = isOthers ? "e.g. Paid by check from the parish" : "e.g. Paid in advance";
+    $("fRemarks").placeholder = isOthers ? "e.g. Paid by check" : "e.g. Paid in advance";
     $("fRemarks").required = isOthers;
     const chan = v === "Online Payment";
     $("channelField").classList.toggle("hidden", !chan);
@@ -1315,6 +1317,7 @@ async function markFromForm(status) {
     updatePrWarning();
     updateBookletHint();
 }
+$("paySplitGo").addEventListener("click", () => { $("splitPanel").scrollIntoView({ behavior: "smooth", block: "center" }); $("sCash").focus(); });
 $("voidBtn").addEventListener("click", () => markFromForm("void"));
 $("unusedBtn").addEventListener("click", () => markFromForm("unused"));
 

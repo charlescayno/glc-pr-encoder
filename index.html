@@ -138,13 +138,14 @@
                                     <input type="text" id="fRemarks" maxlength="120" placeholder="e.g. Paid in advance">
                                 </label>
                                 <div class="field split-toggle">
-                                    <span>Cancelled / blank sheet</span>
+                                    <span title="Not a sale: this PR number was cancelled, blank or skipped">Not a sale</span>
                                     <div class="btn-group">
                                         <button type="button" class="btn btn-secondary" id="voidBtn" title="This PR number was cancelled (Alt+V)"><i class="ri-forbid-line"></i> Void</button>
                                         <button type="button" class="btn btn-secondary" id="unusedBtn" title="This PR number was not used or skipped (Alt+U)"><i class="ri-file-unknow-line"></i> Not used</button>
                                     </div>
                                 </div>
                             </div>
+                            <div class="pay-split-hint hidden" id="paySplitHint"><i class="ri-split-cells-horizontal"></i> Enter the Cash and Online amounts in the Split panel below. <button type="button" id="paySplitGo">Go there</button></div>
                         </div>
 
                             <div class="rcpt-right">
