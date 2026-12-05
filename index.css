@@ -1265,3 +1265,5 @@ tr.row-flash > td { animation: rowflash 2.5s ease-out; }
 /* Split payment rows in the booklet summary */
 .rs-table tr.split-row td { background: #f8cbad; color: #1f1f1f; }
 [data-theme="dark"] .rs-table tr.split-row td { background: rgba(248, 150, 90, 0.28); color: inherit; }
+
+.btn-del:hover { border-color: #dc2626; color: #dc2626; }

@@ -1821,7 +1821,7 @@ function bookletCardHtml(start, rows) {
     const actions = `<button type="button" class="btn btn-secondary" data-review="${start}"${reviewedAll ? ' data-first="1"' : ""}><i class="${reviewedAll ? "ri-restart-line" : "ri-checkbox-circle-line"}"></i> ${reviewedAll ? "Review again" : "Review"}</button>` +
         (bkLocked
             ? `<button type="button" class="btn btn-icon-only btn-locked" data-lock="${start}" title="Locked. Click to unlock." aria-label="Unlock booklet"><i class="ri-lock-fill"></i></button>`
-            : `<button type="button" class="btn btn-secondary btn-icon-only" data-bkmenu="${start}" data-canmark="${!reviewedAll && prog.unchecked > 0 ? 1 : 0}" title="More actions" aria-haspopup="menu" aria-label="More actions"><i class="ri-more-2-fill"></i></button>`);
+            : `<button type="button" class="btn btn-secondary btn-icon-only" data-bkmenu="${start}" data-canmark="${!reviewedAll && prog.unchecked > 0 ? 1 : 0}" title="More actions" aria-haspopup="menu" aria-label="More actions"><i class="ri-more-2-fill"></i></button>`) + `<button type="button" class="btn btn-secondary btn-icon-only btn-del" data-bkdel="${start}" title="Delete this whole booklet" aria-label="Delete booklet"><i class="ri-delete-bin-line"></i></button>`;
     const missing = st.missing.length ? `<span class="bk-missing" title="Missing sheets: ${esc(st.missing.join(", "))}"><i class="ri-error-warning-line"></i> Missing ${st.missing.length}</span>` : "";
     return `
         <div class="cv-card${bkLocked ? " locked" : ""}${allChecked ? " verified" : ""}" data-start="${start}">
@@ -2037,11 +2037,12 @@ qfPop.addEventListener("click", ev => {
 document.addEventListener("click", ev => { if (!ev.target.closest("#qfBox, #qfPop")) qfClose(); });
 window.addEventListener("resize", () => { if (!qfPop.classList.contains("hidden")) qfRender(); });
 $("cardsView").addEventListener("click", ev => {
-    const t = ev.target.closest("[data-cmonth], [data-review], [data-bkmenu], [data-lock], [data-open], [data-sq]");
+    const t = ev.target.closest("[data-cmonth], [data-review], [data-bkmenu], [data-bkdel], [data-lock], [data-open], [data-sq]");
     if (!t) return;
     if (t.dataset.cmonth !== undefined) { cardMonth = t.dataset.cmonth; refresh(); }
     else if (t.dataset.review) openReview(Number(t.dataset.review), t.dataset.first === "1");
     else if (t.dataset.bkmenu) openBkMenu(t);
+    else if (t.dataset.bkdel) deleteBooklets([Number(t.dataset.bkdel)]);
     else if (t.dataset.lock) toggleLock(Number(t.dataset.lock));
     else if (t.dataset.open) openRows(Number(t.dataset.open));
     else if (t.dataset.sq) openRows(Number(t.dataset.start), Number(t.dataset.sq));
@@ -2172,6 +2173,7 @@ function bookletHeaderHtml(start, rowsInBooklet) {
                         ${bkLocked
                             ? `<button type="button" class="btn btn-icon-only btn-locked" data-lock="${start}" title="Locked: nothing in this booklet can be changed. Click to unlock." aria-label="Unlock booklet"><i class="ri-lock-fill"></i></button>`
                             : `<button type="button" class="btn btn-secondary btn-icon-only" data-bkmenu="${start}" data-canmark="${!reviewedAll && prog.unchecked > 0 ? 1 : 0}" title="More actions" aria-haspopup="menu" aria-label="More actions"><i class="ri-more-2-fill"></i></button>`}
+                        <button type="button" class="btn btn-secondary btn-icon-only btn-del" data-bkdel="${start}" title="Delete this whole booklet" aria-label="Delete booklet"><i class="ri-delete-bin-line"></i></button>
                     </span>
                 </div>
             </td>
@@ -2369,8 +2371,9 @@ async function commitDeletes(refs) {
         await batch.commit();
     }
 }
-$("selDelete").addEventListener("click", async () => {
-    const starts = [...selectedBooklets].sort((x, y) => x - y);
+$("selDelete").addEventListener("click", () => deleteBooklets([...selectedBooklets].sort((x, y) => x - y)));
+// Delete whole booklets (the selected ones, or the one whose trash button was pressed): two confirmations, then Undo.
+async function deleteBooklets(starts) {
     if (!starts.length) return;
     const lockedOnes = starts.filter(s => locks.includes(s));
     if (lockedOnes.length) return toast(`Booklet ${lockedOnes.map(s => bookletLabel(s)).join(", ")} is locked. Unlock it first, or unselect it.`);
@@ -2419,7 +2422,7 @@ $("selDelete").addEventListener("click", async () => {
         } catch (e) { remoteFail(e); return; }
         toast(`Restored ${starts.length} booklet${starts.length === 1 ? "" : "s"} (${ents.length} receipts).`);
     });
-});
+}
 
 $("outBody").addEventListener("click", async ev => {
     // Booklet checkboxes: select without collapsing / expanding the booklet.
@@ -2458,6 +2461,7 @@ $("outBody").addEventListener("click", async ev => {
         if (m && !isLocked(pr)) toast(`Mark on PR #${pr} removed.`, () => { setMark(pr, m.status); toast(`PR #${pr} marked ${markLabel(m.status)} again.`); });
     }
     if (b.dataset.bkmenu) { openBkMenu(b); return; }
+    if (b.dataset.bkdel) { deleteBooklets([Number(b.dataset.bkdel)]); return; }
     if (b.dataset.markreviewed) markBookletReviewed(Number(b.dataset.markreviewed));
     if (b.dataset.review) openReview(Number(b.dataset.review), b.dataset.first === "1");
     if (b.dataset.edit) startEdit(b.dataset.edit);
