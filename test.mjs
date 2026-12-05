@@ -681,6 +681,7 @@ assert.equal(normBank(undefined), '');
     let top = ''; wb.getWorksheet('TOP Sheet').eachRow(r => r.eachCell(c => { top += ' | ' + c.value; }));
     assert.equal(top.includes('| OTHERS'), true, 'TOP sheet has an OTHERS band');
     assert.equal(top.includes('Real Talk (Note: Paid by check from the parish)'), true, 'TOP sheet has the note beside the item');
+    { const ws = wb.getWorksheet('TOP Sheet'); let wrapped = false; ws.eachRow(r => { const c = r.getCell(1); if (String(c.value).includes('(Note:') && c.alignment && c.alignment.wrapText) wrapped = true; }); assert.equal(wrapped, true, 'the noted item cell wraps'); }
     assert.equal(summaryTSV(s).includes('Real Talk (Note: Paid by check from the parish)'), true, 'TSV has the note beside the item');
     assert.equal(bookletSummary([...es, mk(61004, 'Others', { remarks: 'Gift' })]).others.rows.length, 2, 'each noted Others receipt is its own row');
     // totals without Others are unchanged

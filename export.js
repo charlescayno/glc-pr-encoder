@@ -326,6 +326,7 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
             if (k === "cat") { c.fill = greenFill; c.font = { bold: true }; }
             if (k === "total") c.font = { bold: true };
         });
+        if (rawRow && rawRow.label) { top.getCell(r, 1).alignment = { horizontal: "left", vertical: "middle", wrapText: true }; top.getRow(r).height = Math.max(15, Math.ceil(rawRow.label.length / 42) * 15); } // a long note wraps inside the item cell
         if (k === "band") top.mergeCells(r, 1, r, 4);
         r += 1;
     });
