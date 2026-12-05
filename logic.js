@@ -432,7 +432,7 @@ function parseMopLabel(text) {
     if (!t || /^cash$/i.test(t)) return { method: 'Cash', ref: '', bank: '' };
     const kindOf = h => /^online\s*payment/i.test(h) ? 'Online Payment' : /^gcash/i.test(h) ? 'GCash' : /^maya/i.test(h) ? 'Maya' : /^bank/i.test(h) ? 'Bank Transfer'
         : /^(cheque|check)/i.test(h) ? 'Cheque' : /^others?/i.test(h) ? 'Others' : /^invoice/i.test(h) ? 'Invoice' : '';
-    const r = /^(.*?)\s*\bREF(?:ERENCE)?\b\.?\s*(?:NO\.?|#)?\s*(.*)$/i.exec(t);
+    const r = /^(.*?)\s*\bREF(?:ERENCE)?\b\.?\s*(?:NO\.?|#)?\s*:?\s*(.*)$/i.exec(t); // "INVOICE REF #: 38816" too
     if (r) {
         const head = r[1].trim();
         const method = kindOf(head) || 'Invoice';
@@ -493,8 +493,8 @@ export function parseSheet(text) {
     const warnings = [];
     const num = s => Number(String(s).replace(/[,\s\u20B1]/g, ''));
     const parseDate = d => {
-        let m = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(d || '');
-        if (m) return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+        let m = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4}|\d{2})$/.exec(d || '');
+        if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
         m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(d || '');
         return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
     };
@@ -506,7 +506,8 @@ export function parseSheet(text) {
         let mop = mopRaw;
         // The tag is in the items column (copy / CSV) or in the buyer column (PDF / Excel export, where there is no date).
         const tag = /^(void|not\s*used|unused)$/i;
-        const word = tag.test(desc || '') ? desc : (!parseDate(d) && tag.test(buyer || '')) ? buyer : '';
+        const word = tag.test(desc || '') ? desc : (/^cancell?ed$/i.test(buyer || '') && !(num(qty) > 0)) ? 'void' : // a CANCELLED receipt with no quantity is a void
+             (!parseDate(d) && tag.test(buyer || '')) ? buyer : '';
         if (/^\d+$/.test(pr || '') && word) {
             marks.push({ pr: Number(pr), status: /^void$/i.test(word) ? 'void' : 'unused' });
             cur = null;

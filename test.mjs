@@ -624,6 +624,14 @@ assert.equal(normBank(undefined), '');
     assert.equal(text([done[0], mk(60003, {})]).includes('Verified on'), false);
 }
 
+// Pasted sheet with 2-digit year dates, "INVOICE REF #: n" and CANCELLED rows
+{
+    const r = parseSheet('10-25-26\t57751\tRicky\tGraduation fee\t1\t1,300.00\t1,300.00\t1,300.00\t\n10-25-26\t57752\tShaira\tGraduation fee\t1\t1,300.00\t1,300.00\t2,600.00\tINVOICE REF #: 38816\n\t\tJustine\tGraduation fee\t1\t1,300.00\t1,300.00\t3,900.00\t\n10-25-26\t57799\tCANCELLED\tGraduation fee\t\t1,300.00\t0.00\t3,900.00\t\n\t57800\tCANCELLED\tGraduation fee\t\t1,300.00\t0.00\t3,900.00');
+    assert.equal(r.entries.length, 2, 'two real receipts imported');
+    assert.equal(r.entries[0].date, '2026-10-25', '2-digit year');
+    assert.equal(r.entries[1].mop + '|' + r.entries[1].mopRef + '|' + r.entries[1].items.length, 'Invoice|38816|2', 'ref without colon, continuation row');
+    assert.equal(r.marks.map(m => m.pr + m.status).join(','), '57799void,57800void', 'CANCELLED = void');
+}
 // Others payment mode: own bucket, reason in remarks, own totals line
 {
     const { buildSummaryWorkbook } = await import('./export.js');
