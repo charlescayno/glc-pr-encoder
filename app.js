@@ -1546,11 +1546,11 @@ function setRecentCollapsed(on) {
     $("recentCard").classList.toggle("recent-collapsed", on);
     $("recentToggle").setAttribute("aria-expanded", String(!on));
     $("recentChev").className = on ? "ri-arrow-right-s-line" : "ri-arrow-down-s-line";
-    try { localStorage.setItem("pre_recent_collapsed", on ? "1" : ""); } catch { /* storage blocked */ }
+    try { localStorage.setItem("pre_recent_collapsed", on ? "1" : "0"); } catch { /* storage blocked */ }
 }
 $("recentToggle").addEventListener("click", () => setRecentCollapsed(!$("recentCard").classList.contains("recent-collapsed")));
 $("recentToggle").addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); $("recentToggle").click(); } });
-try { if (localStorage.getItem("pre_recent_collapsed")) setRecentCollapsed(true); } catch { /* storage blocked */ }
+try { setRecentCollapsed(localStorage.getItem("pre_recent_collapsed") !== "0"); } catch { setRecentCollapsed(true); } // collapsed by default; "0" means you opened it last time
 $("hmClose").addEventListener("click", () => $("historyModal").classList.add("hidden"));
 $("historyModal").addEventListener("mousedown", ev => { if (ev.target === $("historyModal")) $("historyModal").classList.add("hidden"); });
 document.addEventListener("keydown", ev => {
@@ -1690,7 +1690,7 @@ function setVerifiedCollapsed(on) {
     $("verifiedToggle").setAttribute("aria-expanded", String(!on));
     try { localStorage.setItem(LS_VB_COLLAPSED, on ? "1" : "0"); } catch { /* private mode */ }
 }
-setVerifiedCollapsed(localStorage.getItem(LS_VB_COLLAPSED) === "1");
+setVerifiedCollapsed(localStorage.getItem(LS_VB_COLLAPSED) !== "0"); // collapsed by default; "0" means you opened it last time
 $("verifiedToggle").addEventListener("click", () => setVerifiedCollapsed(!$("verifiedCard").classList.contains("collapsed")));
 // Lock (or unlock) every verified booklet at once.
 $("verifiedLockAll").addEventListener("click", async () => {
