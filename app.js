@@ -1429,22 +1429,28 @@ function renderRecentSection() {
     const recent = entries.filter(e => e.updatedAt).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
     $("recentCard").classList.toggle("hidden", !recent.length && !saveState.size);
     $("recentCount").textContent = String(recent.length);
-    $("recentList").innerHTML = recent.map(e => {
+    const head = `<div class="rct-head"><span>PR</span><span>Buyer / item</span><span>MOP</span><span class="n">Total</span><span>When</span><span class="c">Status</span><span></span></div>`;
+    $("recentList").innerHTML = head + recent.map(e => {
         const st = saveState.get(e.id);
-        const badge = st ? (st.state === "failed"
+        const status = st ? (st.state === "failed"
             ? `<span class="save-badge failed" title="Not saved to the cloud yet"><i class="ri-error-warning-fill"></i> Not saved</span>`
-            : `<span class="save-badge waiting" title="Waiting for the cloud to confirm"><i class="ri-time-line"></i> Saving\u2026</span>`)
-            : `<span class="save-badge ok" title="Confirmed saved in the cloud"><i class="ri-checkbox-circle-fill"></i> Saved</span>`;
-        const n = versionsForPr(history, e.pr).length;
+            : `<span class="save-badge waiting" title="Waiting for the cloud to confirm"><i class="ri-loader-4-line"></i> Saving\u2026</span>`)
+            : `<span class="save-badge ok" title="Confirmed saved in the cloud"><i class="ri-cloud-fill"></i></span>`;
+        const vs = versionsForPr(history, e.pr), n = vs.length;
+        const act = n <= 1 ? "added" : (vs[0].action || "edited");
+        const tag = `<span class="rct-tag ${esc(act)}">${act === "added" ? "New" : act === "restored" ? "Restored" : "Edited"}</span>`;
+        const its = e.items || [], first = its[0];
+        const item = first ? `${esc(first.desc)} \u00D7${esc(String(first.qty))}${its.length > 1 ? ` +${its.length - 1} more` : ""}` : "";
+        const lock = isLocked(e.pr) ? `<i class="ri-lock-fill rv-lockmark" title="In a locked booklet"></i> ` : "";
         return `
-        <div class="recent-row">
-            <strong class="recent-pr">PR #${esc(String(e.pr))}</strong>
-            <span class="recent-buyer">${esc(e.buyer || "")}</span>
-            <span class="recent-meta">${esc(mopText(e))} \u00B7 ${esc(fmtStamp(e.updatedAt))}</span>
-            ${badge}
-            <span class="recent-total">${peso(entryTotal(e))}</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-edit="${esc(e.id)}"><i class="ri-edit-line"></i> Edit</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-hist="${esc(String(e.pr))}" title="Version history"><i class="ri-history-line"></i>${n ? ` ${n}` : ""}</button>
+        <div class="rct-row${isLocked(e.pr) ? " locked" : ""}" data-edit="${esc(e.id)}" title="Click to edit">
+            <strong class="rct-pr">${lock}#${esc(String(e.pr))}</strong>
+            <span class="rct-who"><span class="rct-buyer">${esc(e.buyer || "")}</span><span class="rct-item">${item}</span></span>
+            <span class="rct-mop">${esc(mopText(e))}</span>
+            <span class="rct-total n">${peso(entryTotal(e))}</span>
+            <span class="rct-when">${tag} ${esc(new Date(e.updatedAt).toLocaleString([], { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>
+            <span class="rct-status c">${status}</span>
+            <button type="button" class="btn btn-secondary btn-sm rct-hist" data-hist="${esc(String(e.pr))}" title="Version history"><i class="ri-history-line"></i>${n > 1 ? ` ${n}` : ""}</button>
         </div>`;
     }).join("");
 }

@@ -1141,6 +1141,30 @@ tr.row-flash > td { animation: rowflash 2.5s ease-out; }
 .recent-meta { font-size: 0.8rem; opacity: 0.75; }
 .recent-total { font-weight: 700; margin-left: auto; }
 
+/* Recent PRs: compact table */
+.recent-list { --rct-cols: 70px minmax(0, 1.8fr) minmax(0, 1.6fr) 100px minmax(0, 1.2fr) 60px 56px; border: 1px solid var(--color-border); border-radius: 8px; overflow: hidden; gap: 0; }
+.rct-head, .rct-row { display: grid; grid-template-columns: var(--rct-cols); gap: 0.2rem 0.7rem; align-items: center; padding: 0.4rem 0.7rem; }
+.rct-head { background: var(--vbt-head-bg, #f1f5f9); font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: var(--color-text-muted); border-bottom: 1px solid var(--color-border); }
+.rct-head .n, .rct-row .n { text-align: right; } .rct-head .c, .rct-row .c { text-align: center; }
+.rct-row { border-bottom: 1px solid var(--color-border); border-left: 4px solid transparent; cursor: pointer; font-size: 0.9rem; }
+.rct-row:nth-child(even) { background: rgba(128, 128, 128, 0.07); }
+.rct-row:hover { background: rgba(37, 99, 235, 0.09); }
+.rct-row.locked { border-left-color: var(--lock); }
+.rct-who { display: flex; flex-direction: column; min-width: 0; }
+.rct-buyer, .rct-item, .rct-mop { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rct-item { font-size: 0.78rem; opacity: 0.7; }
+.rct-total { font-weight: 700; }
+.rct-when { font-size: 0.78rem; opacity: 0.85; display: flex; flex-direction: column; gap: 0.1rem; align-items: flex-start; }
+.rct-tag { font-size: 0.65rem; font-weight: 700; padding: 0.05rem 0.45rem; border-radius: 99px; text-transform: uppercase; background: rgba(37, 99, 235, 0.18); }
+.rct-tag.added { background: rgba(22, 163, 74, 0.2); } .rct-tag.restored { background: rgba(217, 119, 6, 0.22); }
+@media (max-width: 720px) {
+    .rct-head { display: none; }
+    .rct-row { grid-template-columns: 4.6rem 1fr auto; grid-template-areas: "pr who total" "mop when status"; padding: 0.55rem 0.6rem; }
+    .rct-pr { grid-area: pr; } .rct-who { grid-area: who; } .rct-total { grid-area: total; } .rct-mop { grid-area: mop; font-size: 0.8rem; opacity: 0.8; }
+    .rct-when { grid-area: when; flex-direction: row; align-items: center; gap: 0.4rem; } .rct-status { grid-area: status; }
+    .rct-hist { display: none; }
+}
+
 /* --- Save status + version history --- */
 .save-bar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.5rem 0.75rem; margin-bottom: 0.5rem; border-radius: 8px; background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.5); font-size: 0.9rem; }
 .save-bar.failed { background: rgba(220, 38, 38, 0.12); border-color: rgba(220, 38, 38, 0.5); }
