@@ -603,7 +603,7 @@ export function bookletSummary(entries) {
         if (!pays) {
             const kind = !(e.mop || '').trim() || e.mop === 'Cash' ? 'cash' : e.mop === 'Others' ? 'others' : 'online';
             const note = kind === 'others' ? String(e.remarks || '').trim() : '';
-            if (note) (e.items || []).filter(i => i.qty > 0).forEach(i => noted.push({ pr: Number(e.pr), desc: i.desc, price: i.price, qty: i.qty, total: round2(i.qty * i.price), label: `${i.desc} - Note: ${note}` }));
+            if (note) (e.items || []).filter(i => i.qty > 0).forEach(i => noted.push({ pr: Number(e.pr), desc: i.desc, price: i.price, qty: i.qty, total: round2(i.qty * i.price), label: `${i.desc} (Note: ${note})` }));
             else (e.items || []).forEach(i => add(kind, i.desc, i.price, i.qty));
             continue;
         }
