@@ -596,13 +596,15 @@ export function bookletSummary(entries) {
         cur.qty = Math.round((cur.qty + qty) * 100) / 100;
         m.set(key, cur);
     };
-    const otherNotes = sorted.filter(e => e.mop === 'Others' && String(e.remarks || '').trim()).map(e => ({ pr: Number(e.pr), text: String(e.remarks).trim() })); // notes of Others receipts, shown under the OTHERS block
+    const noted = []; // Others receipts with a note: one row each, the note written beside the item name
     const splits = { cash: [], online: [] }; // items divided between cash and online: shown as their own row, never as fractional quantities
     for (const e of sorted) {
         const pays = Array.isArray(e.payments) && e.payments.length ? e.payments : null;
         if (!pays) {
             const kind = !(e.mop || '').trim() || e.mop === 'Cash' ? 'cash' : e.mop === 'Others' ? 'others' : 'online';
-            (e.items || []).forEach(i => add(kind, i.desc, i.price, i.qty));
+            const note = kind === 'others' ? String(e.remarks || '').trim() : '';
+            if (note) (e.items || []).filter(i => i.qty > 0).forEach(i => noted.push({ pr: Number(e.pr), desc: i.desc, price: i.price, qty: i.qty, total: round2(i.qty * i.price), label: `${i.desc} - Note: ${note}` }));
+            else (e.items || []).forEach(i => add(kind, i.desc, i.price, i.qty));
             continue;
         }
         let cashLeft = pays.filter(p => !p.method || p.method === 'Cash').reduce((s, p) => round2(s + (Number(p.amount) || 0)), 0);
@@ -631,7 +633,7 @@ export function bookletSummary(entries) {
     return {
         cash: finish(sections.cash, splits.cash),
         online: finish(sections.online, splits.online),
-        others: { ...finish(sections.others, []), notes: otherNotes }, // shown only when a receipt was paid with Others
+        others: finish(sections.others, noted), // shown only when a receipt was paid with Others
         channels: SHOW_CHANNEL_TOTALS ? channelTotals(entries) : [],
         firstPr: prs.length ? Math.min(...prs) : null,
         lastPr: prs.length ? Math.max(...prs) : null,
@@ -644,9 +646,8 @@ export function summaryTSV(s) {
     const qty = n => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
     const block = (title, sec) => [
         [title], ['Item', 'QTY', 'Selling Price', 'Total'],
-        ...sec.rows.map(r => [r.desc, qty(r.qty), money(r.price), money(r.total)]),
+        ...sec.rows.map(r => [r.label || r.desc, qty(r.qty), money(r.price), money(r.total)]),
         ['TOTAL', '', '', money(sec.total)],
-        ...(title === 'OTHERS' ? (sec.notes || []).map(n => [`PR ${n.pr} - Note: ${n.text}`]) : []),
         ...(title === 'ONLINE PAYMENT' ? (s.channels || []).map(c => [`  ${c.channel}`, '', '', money(c.total)]) : []), [],
     ];
     return [[`PR No.: ${s.firstPr}-${s.lastPr}`, '', '', `Date: ${s.dateRange}`], [],

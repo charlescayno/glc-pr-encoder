@@ -78,11 +78,10 @@ function topSheetRows(s) {
         add(["ITEM NAME", "QTY", "Selling Price", "Total"], "head");
         categoryGroups(sec).forEach(g => {
             add([g.name, "", "", ""], "cat");
-            g.rows.forEach(r => add([r.desc, qtyText(r.qty), money(r.price), money(r.total)], r.split ? "split" : "item"));
+            g.rows.forEach(r => add([r.label || r.desc, qtyText(r.qty), money(r.price), money(r.total)], r.split ? "split" : "item"));
             add(["", "", "", ""], "gap");
         });
         add(["TOTAL", "", "", money(sec.total)], "total");
-        if (label === "OTHERS") (sec.notes || []).forEach(n => add([`PR ${n.pr} - Note: ${n.text}`, "", "", ""], "note")); // what each Others receipt was for
         if (label === "ONLINE PAYMENT") (s.channels || []).forEach(c => add([`   ${c.channel}`, "", "", money(c.total)], "chan")); // online total per channel
     });
     return { rows, kinds };
@@ -101,7 +100,7 @@ function drawTopSheet(doc, s) {
     doc.setTextColor(0).text(`PR No.: ${s.firstPr}-${s.lastPr}`, left + 3, 46);
     doc.text(`Date: ${dashDate(s.dateRange)}`, left + widths[0] + widths[1] + 4, 46);
     doc.autoTable({
-        startY: top, margin: { left, right: 612 - left - widths.reduce((a, b) => a + b, 0) }, theme: "grid", body: rows.map((r, i) => kinds[i] === "note" ? [{ content: r[0], colSpan: 4 }] : r),
+        startY: top, margin: { left, right: 612 - left - widths.reduce((a, b) => a + b, 0) }, theme: "grid", body: rows,
         styles: { ...BODY_STYLE, fontSize: size, cellPadding: { top: pad, bottom: pad, left: 2, right: 3 } },
         columnStyles: widths.reduce((o, w, i) => (o[i] = { cellWidth: w, halign: i ? "right" : "left" }, o), {}),
         rowPageBreak: "avoid",
@@ -114,7 +113,6 @@ function drawTopSheet(doc, s) {
             if (k === "total") d.cell.styles.fontStyle = "bold";
             if (k === "split") d.cell.styles.fillColor = ORANGE;
             if (k === "chan") d.cell.styles.fontStyle = "italic";
-            if (k === "note") { d.cell.styles.fontStyle = "italic"; d.cell.styles.halign = "left"; }
             if (k === "gap" && d.row.index > 0 && kinds[d.row.index + 1] === "band") { d.cell.styles.lineWidth = 0; d.cell.styles.fillColor = false; } // space between CASH and ONLINE PAYMENT
         },
         didDrawCell: d => { // underline the column titles
@@ -312,9 +310,9 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
         if (k === "gap" && kinds[i + 1] === "band") { r += 1; return; } // space between the sections
         if (k === "band") bandNo += 1;
         const sec = secList[Math.max(0, bandNo - 1)];
-        const rawRow = k === "item" ? sec.rows.find(x => !x.split && x.desc === cells[0] && money(x.price) === cells[2]) : k === "split" ? sec.rows.find(x => x.split && x.desc === cells[0]) : null;
+        const rawRow = k === "item" ? sec.rows.find(x => !x.split && (x.label || x.desc) === cells[0] && money(x.price) === cells[2]) : k === "split" ? sec.rows.find(x => x.split && x.desc === cells[0]) : null;
         const chanRow = k === "chan" ? (s.channels || []).find(x => `   ${x.channel}` === cells[0]) : null;
-        const vals = rawRow ? [rawRow.desc, rawRow.qty, rawRow.price, rawRow.total] : k === "total" ? ["TOTAL", "", "", sec.total] : chanRow ? [cells[0], "", "", chanRow.total] : cells;
+        const vals = rawRow ? [rawRow.label || rawRow.desc, rawRow.qty, rawRow.price, rawRow.total] : k === "total" ? ["TOTAL", "", "", sec.total] : chanRow ? [cells[0], "", "", chanRow.total] : cells;
         vals.forEach((v, j) => {
             const c = top.getCell(r, 1 + j);
             c.value = v === "" ? null : v;
@@ -329,7 +327,6 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
             if (k === "total") c.font = { bold: true };
         });
         if (k === "band") top.mergeCells(r, 1, r, 4);
-        if (k === "note") { top.mergeCells(r, 1, r, 4); const c0 = top.getCell(r, 1); c0.font = { italic: true }; c0.alignment = { horizontal: "left", vertical: "middle", wrapText: true }; top.getRow(r).height = Math.max(15, Math.ceil(String(cells[0]).length / 80) * 15); }
         r += 1;
     });
     // ---- Sheet 2: PR Booklet ----
