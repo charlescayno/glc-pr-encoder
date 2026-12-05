@@ -641,6 +641,17 @@ assert.equal(normBank(undefined), '');
     assert.equal(/no receipt above/.test(r.problems[1].why), true, r.problems[1].why);
     assert.equal(/quantity "x"/.test(r.problems[2].why), true, r.problems[2].why);
 }
+// Duplicate receipt warning
+{
+    const { findDuplicate } = await import('./logic.js');
+    const it = [{ desc: 'GLC Graduation Fee', qty: 1, price: 1300 }];
+    const es = [{ pr: 100, buyer: 'Ana  Cruz', items: it }, { pr: 101, buyer: 'Anonymous', items: it }];
+    assert.equal(findDuplicate(es, { pr: 105, buyer: 'ana cruz', items: it })?.pr, 100, 'same buyer, items, amount nearby');
+    assert.equal(findDuplicate(es, { pr: 105, buyer: 'Ana Cruz', items: [{ desc: 'GLC Graduation Fee', qty: 2, price: 1300 }] }), null, 'different qty');
+    assert.equal(findDuplicate(es, { pr: 300, buyer: 'Ana Cruz', items: it }), null, 'too far away');
+    assert.equal(findDuplicate(es, { pr: 105, buyer: 'Anonymous', items: it }), null, 'anonymous never matches');
+    assert.equal(findDuplicate(es, { pr: 100, buyer: 'Ana Cruz', items: it }), null, 'not itself');
+}
 // Others payment mode: own bucket, reason in remarks, own totals line
 {
     const { buildSummaryWorkbook } = await import('./export.js');

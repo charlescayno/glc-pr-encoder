@@ -1,7 +1,7 @@
 import { downloadBookletPdf, viewBookletPdf, printBookletPdf, downloadSummaryXlsx } from "./export.js";
 import { renderSalesSheet } from "./sales-sheet.js";
 import { renderAnalytics } from "./analytics.js";
-import { dateFarFromBooklet, itemColor, markSummary, bookletSummary, summaryTSV, parseSheet, importChanges, skipMarked, withMarks, markLabel, normBank, changedSinceCheck } from "./logic.js";
+import { dateFarFromBooklet, itemColor, markSummary, bookletSummary, summaryTSV, parseSheet, importChanges, skipMarked, withMarks, markLabel, normBank, changedSinceCheck, findDuplicate } from "./logic.js";
 import { SHEET_0920 } from "./seed-sheet.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
 import {
@@ -1217,6 +1217,14 @@ $("prForm").addEventListener("submit", async ev => {
         if (!(i.price >= 0) || Number.isNaN(i.price)) { fieldError(i._raw.querySelector(".item-price"), "Enter the unit price."); return; }
     }
     if ($("fMop").value === "Others" && !splitOn && !$("fRemarks").value.trim()) { fieldError($("fRemarks"), "Enter the note for Others (for example: Paid by check from the parish)."); return; }
+    const prNow = Number($("fPr").value);
+    const dup = editingId ? null : findDuplicate(entries, { pr: prNow, buyer: $("fBuyer").value, items });
+    if (dup) {
+        submitBusy = true;
+        const okDup = await askConfirm({ title: "Possible duplicate", message: `PR #${dup.pr} (${fmtDate(dup.date)}) already has ${dup.buyer} with the same item and amount (${peso(entryTotal(dup))}).\n\nSave PR #${prNow} anyway?`, ok: "Save anyway", cancel: "Go back", danger: true });
+        submitBusy = false;
+        if (!okDup) return;
+    }
     const pr = Number($("fPr").value);
     const entry = {
         id: `pr_${pr}`,

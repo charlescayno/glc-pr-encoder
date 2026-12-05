@@ -1018,6 +1018,18 @@ export function diffEntries(a, b) {
     return out;
 }
 
+// A receipt that looks like one already encoded: same buyer, same items and amounts, within the last `span` PR numbers.
+// Anonymous buyers never match (many people pay anonymously). Returns the earlier entry or null.
+export function findDuplicate(entries, cand, span = 20) {
+    const norm = s => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const buyer = norm(cand.buyer);
+    if (!buyer || buyer === 'anonymous') return null;
+    const sig = items => (items || []).map(i => `${norm(i.desc)}|${Number(i.qty)}|${Number(i.price)}`).sort().join(';');
+    const mine = sig(cand.items);
+    if (!mine) return null;
+    return entries.find(e => Number(e.pr) !== Number(cand.pr) && Math.abs(Number(e.pr) - Number(cand.pr)) <= span && norm(e.buyer) === buyer && sig(e.items) === mine) || null;
+}
+
 // Versions of one PR, newest first.
 export function versionsForPr(history, pr) {
     return (history || []).filter(v => Number(v.pr) === Number(pr)).sort((x, y) => y.at - x.at);
