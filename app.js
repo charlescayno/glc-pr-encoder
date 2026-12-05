@@ -3333,7 +3333,7 @@ function summaryHtml(bookEntries) {
             </thead>
             <tbody>${sec.rows.length ? sec.rows.map(r => `<tr${r.split ? ' class="split-row"' : ""}><td>${itemNameHtml(r.baseDesc || r.desc)}${r.split ? esc(r.desc.slice(r.baseDesc.length)) : ""}</td><td class="num">${qty(r.qty)}</td><td class="num">${money(r.price)}</td><td class="num">${money(r.total)}</td></tr>`).join("")
                 : `<tr><td colspan="4" class="rs-none">None</td></tr>`}</tbody>
-            <tfoot><tr><td colspan="3">TOTAL</td><td class="num">${money(sec.total)}</td></tr>${cls === "online" ? (s.channels || []).map(c => `<tr class="rs-chan"><td colspan="3">&nbsp;&nbsp;${esc(c.channel)}</td><td class="num">${money(c.total)}</td></tr>`).join("") : ""}</tfoot>
+            <tfoot><tr><td colspan="3">TOTAL</td><td class="num">${money(sec.total)}</td></tr>${cls === "others" ? (sec.notes || []).map(n => `<tr class="rs-chan"><td colspan="4">PR ${n.pr} - Note: ${esc(n.text)}</td></tr>`).join("") : ""}${cls === "online" ? (s.channels || []).map(c => `<tr class="rs-chan"><td colspan="3">&nbsp;&nbsp;${esc(c.channel)}</td><td class="num">${money(c.total)}</td></tr>`).join("") : ""}</tfoot>
         </table>`;
     return `
         <div class="rs-head"><span class="rs-pr">PR No.: ${s.firstPr}-${s.lastPr}</span><span class="rs-date">Date: ${esc(s.dateRange)}</span></div>

@@ -652,6 +652,8 @@ assert.equal(normBank(undefined), '');
     assert.equal(all.includes('OTHERS\nNote: Paid by check from the parish'), true, 'reason is the second line of the MOP cell');
     let top = ''; wb.getWorksheet('TOP Sheet').eachRow(r => r.eachCell(c => { top += ' | ' + c.value; }));
     assert.equal(top.includes('| OTHERS'), true, 'TOP sheet has an OTHERS band');
+    assert.equal(top.includes('PR 61003 - Note: Paid by check from the parish'), true, 'TOP sheet lists the Others note');
+    assert.equal(summaryTSV(s).includes('PR 61003 - Note: Paid by check from the parish'), true, 'TSV lists the Others note');
     // totals without Others are unchanged
     const wb0 = buildSummaryWorkbook(ExcelJS, { ...bookletSummary([es[0], es[1]]), ...markSummary([], 61001), firstPr: 61001, lastPr: 61050 }, [es[0], es[1]], [], 'Y');
     let all0 = ''; wb0.getWorksheet('PR Booklet').eachRow(r => r.eachCell(c => { all0 += ' | ' + c.value; }));

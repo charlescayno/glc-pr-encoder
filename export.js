@@ -82,6 +82,7 @@ function topSheetRows(s) {
             add(["", "", "", ""], "gap");
         });
         add(["TOTAL", "", "", money(sec.total)], "total");
+        if (label === "OTHERS") (sec.notes || []).forEach(n => add([`PR ${n.pr} - Note: ${n.text}`, "", "", ""], "note")); // what each Others receipt was for
         if (label === "ONLINE PAYMENT") (s.channels || []).forEach(c => add([`   ${c.channel}`, "", "", money(c.total)], "chan")); // online total per channel
     });
     return { rows, kinds };
@@ -100,7 +101,7 @@ function drawTopSheet(doc, s) {
     doc.setTextColor(0).text(`PR No.: ${s.firstPr}-${s.lastPr}`, left + 3, 46);
     doc.text(`Date: ${dashDate(s.dateRange)}`, left + widths[0] + widths[1] + 4, 46);
     doc.autoTable({
-        startY: top, margin: { left, right: 612 - left - widths.reduce((a, b) => a + b, 0) }, theme: "grid", body: rows,
+        startY: top, margin: { left, right: 612 - left - widths.reduce((a, b) => a + b, 0) }, theme: "grid", body: rows.map((r, i) => kinds[i] === "note" ? [{ content: r[0], colSpan: 4 }] : r),
         styles: { ...BODY_STYLE, fontSize: size, cellPadding: { top: pad, bottom: pad, left: 2, right: 3 } },
         columnStyles: widths.reduce((o, w, i) => (o[i] = { cellWidth: w, halign: i ? "right" : "left" }, o), {}),
         rowPageBreak: "avoid",
@@ -113,6 +114,7 @@ function drawTopSheet(doc, s) {
             if (k === "total") d.cell.styles.fontStyle = "bold";
             if (k === "split") d.cell.styles.fillColor = ORANGE;
             if (k === "chan") d.cell.styles.fontStyle = "italic";
+            if (k === "note") { d.cell.styles.fontStyle = "italic"; d.cell.styles.halign = "left"; }
             if (k === "gap" && d.row.index > 0 && kinds[d.row.index + 1] === "band") { d.cell.styles.lineWidth = 0; d.cell.styles.fillColor = false; } // space between CASH and ONLINE PAYMENT
         },
         didDrawCell: d => { // underline the column titles
@@ -327,6 +329,7 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
             if (k === "total") c.font = { bold: true };
         });
         if (k === "band") top.mergeCells(r, 1, r, 4);
+        if (k === "note") { top.mergeCells(r, 1, r, 4); const c0 = top.getCell(r, 1); c0.font = { italic: true }; c0.alignment = { horizontal: "left", vertical: "middle", wrapText: true }; top.getRow(r).height = Math.max(15, Math.ceil(String(cells[0]).length / 80) * 15); }
         r += 1;
     });
     // ---- Sheet 2: PR Booklet ----

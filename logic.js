@@ -596,6 +596,7 @@ export function bookletSummary(entries) {
         cur.qty = Math.round((cur.qty + qty) * 100) / 100;
         m.set(key, cur);
     };
+    const otherNotes = sorted.filter(e => e.mop === 'Others' && String(e.remarks || '').trim()).map(e => ({ pr: Number(e.pr), text: String(e.remarks).trim() })); // notes of Others receipts, shown under the OTHERS block
     const splits = { cash: [], online: [] }; // items divided between cash and online: shown as their own row, never as fractional quantities
     for (const e of sorted) {
         const pays = Array.isArray(e.payments) && e.payments.length ? e.payments : null;
@@ -630,7 +631,7 @@ export function bookletSummary(entries) {
     return {
         cash: finish(sections.cash, splits.cash),
         online: finish(sections.online, splits.online),
-        others: finish(sections.others, []), // shown only when a receipt was paid with Others
+        others: { ...finish(sections.others, []), notes: otherNotes }, // shown only when a receipt was paid with Others
         channels: SHOW_CHANNEL_TOTALS ? channelTotals(entries) : [],
         firstPr: prs.length ? Math.min(...prs) : null,
         lastPr: prs.length ? Math.max(...prs) : null,
@@ -645,6 +646,7 @@ export function summaryTSV(s) {
         [title], ['Item', 'QTY', 'Selling Price', 'Total'],
         ...sec.rows.map(r => [r.desc, qty(r.qty), money(r.price), money(r.total)]),
         ['TOTAL', '', '', money(sec.total)],
+        ...(title === 'OTHERS' ? (sec.notes || []).map(n => [`PR ${n.pr} - Note: ${n.text}`]) : []),
         ...(title === 'ONLINE PAYMENT' ? (s.channels || []).map(c => [`  ${c.channel}`, '', '', money(c.total)]) : []), [],
     ];
     return [[`PR No.: ${s.firstPr}-${s.lastPr}`, '', '', `Date: ${s.dateRange}`], [],
