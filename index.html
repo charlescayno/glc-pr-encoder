@@ -111,7 +111,7 @@
 <div class="pay-box">
                             <div class="pay-title">FORM OF PAYMENT</div>
                             <div class="pay-grid">
-                                <label class="field">
+                                <label class="field f-mop">
                                     <span>MOP</span>
                                     <select id="fMop" title="Alt+C Cash">
                                         <option value="Cash" selected>Cash</option>
@@ -133,6 +133,10 @@
                                     <span id="refLabel">Reference No.</span>
                                     <input type="text" id="fRef" placeholder="e.g. 689746">
                                 </label>
+                                <label class="field" id="remarksField">
+                                    <span id="remarksLabel">Note (optional)</span>
+                                    <input type="text" id="fRemarks" maxlength="120" placeholder="e.g. Paid in advance">
+                                </label>
                                 <div class="field split-toggle">
                                     <span>Cancelled / blank sheet</span>
                                     <div class="btn-group">
@@ -140,10 +144,6 @@
                                         <button type="button" class="btn btn-secondary" id="unusedBtn" title="This PR number was not used or skipped (Alt+U)"><i class="ri-file-unknow-line"></i> Not used</button>
                                     </div>
                                 </div>
-                                <label class="field" id="remarksField">
-                                    <span id="remarksLabel">Note (optional)</span>
-                                    <input type="text" id="fRemarks" maxlength="120" placeholder="e.g. Paid in advance">
-                                </label>
                             </div>
                         </div>
 

@@ -920,6 +920,7 @@ function updateRefField() {
     if (!show) $("fRef").value = "";
     const isOthers = v === "Others";
     $("remarksField").classList.remove("hidden"); // every form of payment has a Note; it is required for Others
+    $("remarksField").classList.toggle("note-req", isOthers);
     $("remarksLabel").textContent = isOthers ? "Note (required)" : "Note (optional)";
     $("fRemarks").placeholder = isOthers ? "e.g. Paid by check from the parish" : "e.g. Paid in advance";
     $("fRemarks").required = isOthers;
@@ -934,6 +935,7 @@ $("fMop").addEventListener("change", () => {
     const wantSplit = $("fMop").value === "Split";
     if (wantSplit !== splitOn) {
         toggleSplit(wantSplit);
+        updateRefField(); // hide the Channel / Reference / Bank boxes of the previous mode
         if (wantSplit) { $("sCash").focus(); return; }
     }
     updateRefField();
