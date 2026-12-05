@@ -1432,27 +1432,36 @@ function renderRecentSection() {
     const recent = entries.filter(e => e.updatedAt).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
     $("recentCard").classList.toggle("hidden", !recent.length && !saveState.size);
     $("recentCount").textContent = String(recent.length);
-    const head = `<div class="rct-head"><span>PR</span><span>Buyer / item</span><span>MOP</span><span class="n">Total</span><span>When</span><span class="c">Status</span><span></span></div>`;
+    const head = `<div class="rct-head"><span>PR</span><span>Buyer / item</span><span>Payment</span><span class="n">Total</span><span>When</span><span></span></div>`;
+    const day0 = new Date().setHours(0, 0, 0, 0), DAY = 864e5;
+    const whenText = ts => { const d = new Date(ts), tm = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); return ts >= day0 ? `Today ${tm}` : ts >= day0 - DAY ? `Yesterday ${tm}` : `${d.toLocaleDateString([], { month: "short", day: "numeric" })} ${tm}`; };
+    const pay = e => { // short payment chip + one small detail line
+        const m = e.mop || "Cash";
+        if (m === "Online Payment") return { cls: "online", label: e.mopChannel ? `Online \u00B7 ${e.mopChannel}` : "Online", sub: e.mopRef ? `Ref ${e.mopRef}` : "" };
+        if (m === "Split") return { cls: "split", label: "Split", sub: (e.payments || []).map(p => p.method === "Online Payment" ? (p.channel || "Online") : p.method).join(" + ") };
+        if (m === "Others") return { cls: "others", label: "Others", sub: e.remarks || "" };
+        if (m === "Cash") return { cls: "cash", label: "Cash", sub: e.remarks || "" };
+        return { cls: "online", label: m, sub: [e.mopBank, e.mopRef && `Ref ${e.mopRef}`].filter(Boolean).join(" \u00B7 ") };
+    };
     $("recentList").innerHTML = head + recent.map(e => {
         const st = saveState.get(e.id);
         const status = st ? (st.state === "failed"
             ? `<span class="save-badge failed" title="Not saved to the cloud yet"><i class="ri-error-warning-fill"></i> Not saved</span>`
-            : `<span class="save-badge waiting" title="Waiting for the cloud to confirm"><i class="ri-loader-4-line"></i> Saving\u2026</span>`)
-            : `<span class="save-badge ok" title="Confirmed saved in the cloud"><i class="ri-cloud-fill"></i></span>`;
+            : `<span class="save-badge waiting" title="Waiting for the cloud to confirm"><i class="ri-loader-4-line"></i> Saving\u2026</span>`) : "";
         const vs = versionsForPr(history, e.pr), n = vs.length;
         const act = n <= 1 ? "added" : (vs[0].action || "edited");
-        const tag = `<span class="rct-tag ${esc(act)}">${act === "added" ? "New" : act === "restored" ? "Restored" : "Edited"}</span>`;
+        const tag = act === "edited" ? "" : `<span class="rct-tag ${esc(act)}">${act === "added" ? "New" : "Restored"}</span> `; // "Edited" is the usual case, so only New / Restored are tagged
         const its = e.items || [], first = its[0];
         const item = first ? `${esc(first.desc)} \u00D7${esc(String(first.qty))}${its.length > 1 ? ` +${its.length - 1} more` : ""}` : "";
         const lock = isLocked(e.pr) ? `<i class="ri-lock-fill rv-lockmark" title="In a locked booklet"></i> ` : "";
+        const py = pay(e);
         return `
         <div class="rct-row${isLocked(e.pr) ? " locked" : ""}" data-edit="${esc(e.id)}" title="Click to edit">
             <strong class="rct-pr">${lock}#${esc(String(e.pr))}</strong>
             <span class="rct-who"><span class="rct-buyer">${esc(e.buyer || "")}</span><span class="rct-item">${item}</span></span>
-            <span class="rct-mop">${esc(mopText(e))}</span>
+            <span class="rct-pay"><span class="rct-chip ${py.cls}">${esc(py.label)}</span>${py.sub ? `<span class="rct-sub" title="${esc(py.sub)}">${esc(py.sub)}</span>` : ""}</span>
             <span class="rct-total n">${peso(entryTotal(e))}</span>
-            <span class="rct-when">${tag} ${esc(new Date(e.updatedAt).toLocaleString([], { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }))}</span>
-            <span class="rct-status c">${status}</span>
+            <span class="rct-when">${tag}${esc(whenText(e.updatedAt))}${status ? ` ${status}` : ""}</span>
             <button type="button" class="btn btn-secondary btn-sm rct-hist" data-hist="${esc(String(e.pr))}" title="Version history"><i class="ri-history-line"></i>${n > 1 ? ` ${n}` : ""}</button>
         </div>`;
     }).join("");
