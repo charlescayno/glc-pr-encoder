@@ -1029,13 +1029,24 @@ tr.booklet-head.bk-locked.bk-selected > td { box-shadow: inset 4px 0 0 var(--loc
 
 /* Month groups */
 tr.month-head { cursor: pointer; }
-tr.month-head > td { padding: 0.7rem 0.75rem; background: var(--color-primary); color: #fff; border-top: 3px solid var(--color-bg-surface); }
-tr.month-head:hover > td { filter: brightness(1.08); }
-.mh { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.9rem; }
+tr.month-head > td { padding: 0.55rem 0.75rem; background: color-mix(in srgb, var(--color-primary) 10%, var(--color-bg-surface)); color: var(--color-text-main); border-top: 3px solid var(--color-bg-surface); box-shadow: inset 5px 0 0 var(--color-primary); }
+tr.month-head.open > td { background: var(--color-primary); color: #fff; }
+tr.month-head:hover > td { filter: brightness(0.97); }
+tr.month-head.open:hover > td { filter: brightness(1.08); }
+.mh { display: grid; grid-template-columns: auto 12rem 9rem minmax(0, 1fr) auto; align-items: center; gap: 0.3rem 1rem; }
+.mh-main { display: flex; flex-direction: column; line-height: 1.25; }
 .mh strong { font-size: 1.05rem; }
-.mh .bk-chevron, .mh .bk-count { color: rgba(255, 255, 255, 0.9); }
-.mh .mh-total { margin-left: auto; color: #fff; font-size: 1.1rem; }
-[data-theme="dark"] tr.month-head > td { background: #0b5f8a; }
+.mh .bk-count { font-size: 0.78rem; opacity: 0.75; color: inherit; }
+.mh .bk-chevron { color: inherit; }
+.mh .mh-total { color: inherit; font-size: 1.1rem; white-space: nowrap; text-align: right; }
+.mh-prog { display: flex; flex-direction: column; gap: 0.15rem; font-size: 0.75rem; font-weight: 600; }
+.mh-bar { display: block; height: 5px; border-radius: 99px; background: rgba(128, 128, 128, 0.3); overflow: hidden; }
+.mh-bar i { display: block; height: 100%; background: #16a34a; }
+.mh-prog.all .mh-bar i { background: #22c55e; }
+.mh-pays { font-size: 0.82rem; opacity: 0.9; }
+.mh-pays b { font-weight: 700; }
+@media (max-width: 760px) { .mh { grid-template-columns: auto 1fr auto; } .mh .bk-chevron { grid-row: 1; } .mh-main { grid-column: 2; grid-row: 1; } .mh .mh-total { grid-column: 3; grid-row: 1; } .mh-prog { grid-column: 2 / 4; grid-row: 2; } .mh-pays { grid-column: 2 / 4; grid-row: 3; } }
+[data-theme="dark"] tr.month-head.open > td { background: #0b5f8a; }
 
 tr.sum-month > td { background: color-mix(in srgb, var(--color-primary) 16%, var(--color-bg-surface)); cursor: pointer; font-weight: 600; border-top: 2px solid var(--color-primary); }
 tr.sum-month:hover > td { filter: brightness(0.97); }
@@ -1047,7 +1058,16 @@ tr.sum-month:hover > td { filter: brightness(0.97); }
 .search-clear:hover { color: var(--color-text-main); background: rgba(128,128,128,0.18); }
 .search-bar input { padding-right: 2rem; }
 .filter-info { font-size: 0.8rem; font-weight: 600; color: var(--color-text-light); margin: -0.4rem 0 0.7rem; }
-#clearFilterBtn.btn-active { border-color: #dc2626; color: #dc2626; }
+#clearFilterBtn.btn-active, #moreFiltersBtn.btn-active { border-color: #dc2626; color: #dc2626; }
+.more-filters { margin-top: -0.3rem; }
+.menu-wrap { position: relative; display: inline-block; }
+.menu-pop { display: none; position: absolute; right: 0; top: calc(100% + 4px); z-index: 60; min-width: 11rem; background: var(--color-bg-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: 0.3rem; }
+.menu-wrap.open .menu-pop { display: block; }
+.menu-pop .btn { display: flex; align-items: center; gap: 0.5rem; width: 100%; justify-content: flex-start; background: none; border: 0; box-shadow: none; padding: 0.5rem 0.7rem; font-weight: 600; }
+.menu-pop .btn:hover { background: rgba(128, 128, 128, 0.16); }
+.menu-btn .desktop-only { display: inline; }
+@media (max-width: 760px) { .menu-btn .desktop-only { display: none; } }
+#outTable.no-rows thead { display: none; }
 
 /* --- Booklet "..." menu and richer month headers --- */
 .bk-menu { position: fixed; z-index: 70; min-width: 220px; background: var(--color-bg-surface); color: var(--color-text-main); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: 0.3rem; }

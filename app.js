@@ -1359,17 +1359,20 @@ function monthHeaderHtml(m, starts, byBooklet) {
     }
     const split = paymentSplit(rows);
     const vCls = verified === starts.length ? " all" : "";
+    const pc = n => "\u20B1" + Number(n).toLocaleString("en-US", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+    const pays = [`Cash <b>${pc(split.cash)}</b>`, `Online <b>${pc(split.online)}</b>`, ...(split.others > 0 ? [`Others <b>${pc(split.others)}</b>`] : [])].join(" \u00B7 ");
+    const pct = starts.length ? Math.round(verified / starts.length * 100) : 0;
     return `
-        <tr class="month-head" data-month="${esc(m)}" title="Click to ${collapsed ? "expand" : "collapse"} ${esc(monthLabel(m))}">
+        <tr class="month-head${collapsed ? "" : " open"}" data-month="${esc(m)}" title="Click to ${collapsed ? "expand" : "collapse"} ${esc(monthLabel(m))}">
             <td colspan="10">
                 <div class="mh">
                     <i class="${collapsed ? "ri-arrow-right-s-line" : "ri-arrow-down-s-line"} bk-chevron"></i>
-                    <strong>${esc(monthLabel(m))}</strong>
-                    <span class="bk-count">${starts.length} booklet${starts.length === 1 ? "" : "s"}, ${receipts} receipt${receipts === 1 ? "" : "s"}</span>
-                    <span class="mh-badge${vCls}" title="Booklets fully encoded and fully checked: ${verified} of ${starts.length}. Receipts checked: ${checkedN} of ${entryN}.">${verified === starts.length ? `<i class="ri-checkbox-circle-fill"></i> ` : ""}Verified ${verified}/${starts.length} \u00B7 Checked ${checkedN}/${entryN}</span>
-                    <span class="mh-pay" title="Cash payments"><i class="ri-money-dollar-circle-line"></i> Cash <b>${peso(split.cash)}</b></span>
-                    <span class="mh-pay" title="Online payments"><i class="ri-smartphone-line"></i> Online <b>${peso(split.online)}</b></span>
-                    ${split.others > 0 ? `<span class="mh-pay" title="Paid with Others"><i class="ri-more-2-line"></i> Others <b>${peso(split.others)}</b></span>` : ""}
+                    <div class="mh-main"><strong>${esc(monthLabel(m))}</strong><span class="bk-count">${starts.length} booklet${starts.length === 1 ? "" : "s"} \u00B7 ${receipts} receipt${receipts === 1 ? "" : "s"}</span></div>
+                    <span class="mh-prog${vCls}" title="Booklets fully encoded and fully checked: ${verified} of ${starts.length}. Receipts checked: ${checkedN} of ${entryN}.">
+                        <span class="mh-bar"><i style="width:${pct}%"></i></span>
+                        <span>${verified === starts.length ? `<i class="ri-checkbox-circle-fill"></i> ` : ""}${verified}/${starts.length} verified</span>
+                    </span>
+                    <span class="mh-pays" title="Cash, online and others">${pays}</span>
                     <span class="bk-total mh-total" title="Sales this month">${peso(sales)}</span>
                 </div>
             </td>
@@ -2033,7 +2036,6 @@ qfPop.addEventListener("click", ev => {
 });
 document.addEventListener("click", ev => { if (!ev.target.closest("#qfBox, #qfPop")) qfClose(); });
 window.addEventListener("resize", () => { if (!qfPop.classList.contains("hidden")) qfRender(); });
-$("gotoForm").addEventListener("submit", ev => { ev.preventDefault(); goToPr($("gotoPr").value); $("gotoPr").select(); });
 $("cardsView").addEventListener("click", ev => {
     const t = ev.target.closest("[data-cmonth], [data-review], [data-bkmenu], [data-lock], [data-open], [data-sq]");
     if (!t) return;
@@ -2322,7 +2324,11 @@ function afterRowsRendered(rows, shown, f) {
     const info = $("filterInfo");
     info.classList.toggle("hidden", !active);
     if (active) info.textContent = `${shown.length} of ${entries.length} receipts match - ${peso(total)}`;
+    $("clearFilterBtn").classList.toggle("hidden", !active); // Reset only when a filter is on
     $("clearFilterBtn").classList.toggle("btn-active", active);
+    if (f.from || f.to || f.unchecked) $("moreFilters").classList.remove("hidden");
+    $("moreFiltersBtn").classList.toggle("btn-active", !!(f.from || f.to || f.unchecked));
+    $("outTable").classList.toggle("no-rows", !document.querySelector("#outTable tbody tr:not(.month-head)")); // column titles only when a month is open
     $("searchClear").classList.toggle("hidden", !$("searchInput").value);
     const range = f.from || f.to ? `${f.from ? fmtDate(f.from) : "start"} to ${f.to ? fmtDate(f.to) : "latest"}` : "All dates";
     const bk = f.booklet ? `Booklet ${bookletLabel(Number(f.booklet))} - ` : "";
@@ -2469,13 +2475,22 @@ let searchTimer;
 $("searchInput").addEventListener("input", () => { clearTimeout(searchTimer); $("searchClear").classList.toggle("hidden", !$("searchInput").value); searchTimer = setTimeout(refresh, 150); });
 $("searchInput").addEventListener("keydown", ev => { if (ev.key === "Escape" && $("searchInput").value) { ev.stopPropagation(); $("searchInput").value = ""; refresh(); } });
 $("searchClear").addEventListener("click", () => { $("searchInput").value = ""; refresh(); $("searchInput").focus(); });
+// Toolbar drop-down menus (More, Actions) and the extra filters row.
+const closeMenus = () => document.querySelectorAll(".menu-wrap.open").forEach(w => w.classList.remove("open"));
+document.querySelectorAll(".menu-wrap").forEach(w => {
+    w.querySelector(".menu-btn").addEventListener("click", ev => { ev.stopPropagation(); const was = w.classList.contains("open"); closeMenus(); if (!was) w.classList.add("open"); });
+    w.querySelector(".menu-pop").addEventListener("click", () => closeMenus());
+});
+document.addEventListener("click", closeMenus);
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeMenus(); });
+$("moreFiltersBtn").addEventListener("click", () => $("moreFilters").classList.toggle("hidden"));
 document.addEventListener("keydown", ev => {
     if ((ev.key !== "/" && ev.key !== "g") || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const t = ev.target, tag = t && t.tagName;
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (t && t.isContentEditable)) return;
     if (document.querySelector(".review-overlay:not(.hidden), .modal-overlay:not(.hidden)")) return;
     ev.preventDefault();
-    const box = ev.key === "g" ? $("gotoPr") : $("quickFind");
+    const box = $("quickFind"); // "g" and "/" both jump to Quick find
     box.focus(); box.select();
 });
 $("uncheckedOnly").addEventListener("change", refresh);
