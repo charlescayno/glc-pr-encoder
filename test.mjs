@@ -632,6 +632,15 @@ assert.equal(normBank(undefined), '');
     assert.equal(r.entries[1].mop + '|' + r.entries[1].mopRef + '|' + r.entries[1].items.length, 'Invoice|38816|2', 'ref without colon, continuation row');
     assert.equal(r.marks.map(m => m.pr + m.status).join(','), '57799void,57800void', 'CANCELLED = void');
 }
+// Dropped rows come back with the reason
+{
+    const r = parseSheet('25 Oct 2026\t57751\tRicky\tGraduation fee\t1\t1,300.00\t1,300.00\t1,300.00\t\n\t\tJustine\tGraduation fee\t1\t1,300.00\t1,300.00\t2,600.00\t\n10-25-2026\t57752\tA\tGraduation fee\tx\t1,300.00');
+    assert.equal(r.entries.length, 0);
+    assert.equal(r.problems.length, 3, 'every dropped row is explained');
+    assert.equal(/date "25 Oct 2026" not understood/.test(r.problems[0].why), true, r.problems[0].why);
+    assert.equal(/no receipt above/.test(r.problems[1].why), true, r.problems[1].why);
+    assert.equal(/quantity "x"/.test(r.problems[2].why), true, r.problems[2].why);
+}
 // Others payment mode: own bucket, reason in remarks, own totals line
 {
     const { buildSummaryWorkbook } = await import('./export.js');

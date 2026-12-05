@@ -2536,7 +2536,7 @@ function renderImportDetail(parsed, ch) {
     if (lockedPrs.length) html += `<h4 class="warn">${lockedPrs.length} in locked booklets (will be skipped)</h4><div class="muted">${esc(lockedPrs.slice(0, 20).join(", "))}</div>`;
     if (dropped.length) html += `<h4 class="warn">${dropped.length} void / not used not recorded (the number already has a receipt)</h4><div class="muted">${esc(dropped.slice(0, 20).join(", "))}</div>`;
     if (warnings.length) html += `<h4 class="warn">Total mismatch (check for shifted columns)</h4>` + list(warnings.map(esc));
-    if (skipped.length) html += `<h4 class="warn">${skipped.length} row${skipped.length === 1 ? "" : "s"} skipped (no usable quantity / price or description)</h4>` + list(skipped.map(r => `<code>${esc(r.length > 90 ? r.slice(0, 90) + "..." : r)}</code>`), 6);
+    if (skipped.length) html += `<h4 class="warn">${skipped.length} row${skipped.length === 1 ? "" : "s"} skipped, not imported</h4>` + list((parsed.problems || []).map(p => `<code>${esc(p.row.length > 70 ? p.row.slice(0, 70) + "..." : p.row)}</code><br><b>Why:</b> ${esc(p.why)}`), 6);
     box.innerHTML = html;
     box.classList.toggle("hidden", !html);
 }

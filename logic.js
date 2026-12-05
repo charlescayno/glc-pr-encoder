@@ -489,7 +489,8 @@ export function parseSheet(text) {
     const out = [];
     const marks = [];
     let cur = null;
-    const skipped = [];
+    const skipped = [], problems = []; // problems: every dropped row with the reason, for the import preview
+    const drop = (raw, why) => { skipped.push(raw); problems.push({ row: raw, why }); };
     const warnings = [];
     const num = s => Number(String(s).replace(/[,\s\u20B1]/g, ''));
     const parseDate = d => {
@@ -514,6 +515,7 @@ export function parseSheet(text) {
             continue;
         }
         const iso = parseDate(d);
+        if (/^\d+$/.test(pr || '') && !iso) { drop(raw, d ? `date "${d}" not understood (use MM-DD-YY, MM-DD-YYYY or YYYY-MM-DD)` : 'PR number but no date'); cur = null; continue; }
         if (/^\d+$/.test(pr || '') && iso) {
             cur = {
                 id: `pr_${Number(pr)}`, pr: Number(pr),
@@ -523,11 +525,12 @@ export function parseSheet(text) {
             };
             out.push(cur);
         } else if (!cur || !desc) {
-            if (!desc) { skipped.push(raw); continue; }
+            if (!desc) { drop(raw, 'no item name'); continue; }
         }
-        if (!cur || !desc) continue;
+        if (!cur) { drop(raw, (pr || '').trim() ? `PR number "${pr}" is not a number` : 'no PR number and no receipt above to continue'); continue; }
+        if (!desc) continue;
         const q = num(qty), p = num(price);
-        if (!(q > 0) || !Number.isFinite(p)) { skipped.push(raw); continue; }
+        if (!(q > 0) || !Number.isFinite(p)) { drop(raw, `quantity "${qty || ''}" or price "${price || ''}" is not a number above 0`); continue; }
         // The pasted TOTAL column is not used (the site recalculates), but a mismatch usually means shifted or cut-off columns.
         const lineTotal = c[6] ? num(c[6]) : NaN;
         if (Number.isFinite(lineTotal) && Math.abs(lineTotal - round2(q * p)) > 0.01) {
@@ -553,7 +556,8 @@ export function parseSheet(text) {
             }
         }
     }
-    return { entries: out, skipped, marks, warnings };
+    return { entries: out.filter(e => e.items.length), skipped, problems, // a receipt whose only rows were dropped is not imported empty
+         marks, warnings };
 }
 
 // What an import would change, for the preview: new PRs, PRs that replace an existing receipt (with what differs), and marks.
