@@ -1533,6 +1533,16 @@ document.addEventListener("click", ev => {
     if (ed) startEdit(ed.dataset.edit);
 });
 $("recentHistoryBtn").addEventListener("click", () => openHistory(0));
+// Collapse / expand the Recent PRs list (remembered on this device).
+function setRecentCollapsed(on) {
+    $("recentCard").classList.toggle("recent-collapsed", on);
+    $("recentToggle").setAttribute("aria-expanded", String(!on));
+    $("recentChev").className = on ? "ri-arrow-right-s-line" : "ri-arrow-down-s-line";
+    try { localStorage.setItem("pre_recent_collapsed", on ? "1" : ""); } catch { /* storage blocked */ }
+}
+$("recentToggle").addEventListener("click", () => setRecentCollapsed(!$("recentCard").classList.contains("recent-collapsed")));
+$("recentToggle").addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); $("recentToggle").click(); } });
+try { if (localStorage.getItem("pre_recent_collapsed")) setRecentCollapsed(true); } catch { /* storage blocked */ }
 $("hmClose").addEventListener("click", () => $("historyModal").classList.add("hidden"));
 $("historyModal").addEventListener("mousedown", ev => { if (ev.target === $("historyModal")) $("historyModal").classList.add("hidden"); });
 document.addEventListener("keydown", ev => {

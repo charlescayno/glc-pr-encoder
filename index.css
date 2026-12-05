@@ -1275,3 +1275,6 @@ tr.row-flash > td { animation: rowflash 2.5s ease-out; }
 [data-theme="dark"] .rs-table tr.split-row td { background: rgba(248, 150, 90, 0.28); color: inherit; }
 
 .btn-del:hover { border-color: #dc2626; color: #dc2626; }
+.recent-toggle { cursor: pointer; user-select: none; display: flex; align-items: center; gap: 0.3rem; }
+.recent-toggle i { font-size: 1.3rem; }
+.recent-collapsed #recentList, .recent-collapsed .card-head .hint { display: none; }
