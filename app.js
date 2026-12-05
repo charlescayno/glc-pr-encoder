@@ -9,7 +9,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-firestore.js";
 import {
     money, fmtDate, entryTotal, filterEntries, flatten, toTSV, toCSV, nextPr, checkPr, round2,
-    BOOKLET_SIZE, bookletStart, bookletLabel, bookletStats, bookletStarts, paymentSplit, resolveShortcut, itemShortcut, priceChanges, itemCategory, DEFAULT_CHANNELS, matchChannel, paymentText, mopText, SHOW_CHANNEL_TOTALS, bookletVerification, formatDuration, cascadeDateTargets, diffEntries, versionsForPr, versionsToTrim, deletedPrs, MAX_VERSIONS, reviewSequence, reviewProgress, pesoWords, buyerSuggestions
+    BOOKLET_SIZE, bookletStart, bookletLabel, bookletStats, bookletStarts, paymentSplit, resolveShortcut, itemShortcut, priceChanges, itemCategory, DEFAULT_CHANNELS, matchChannel, dedupeChannels, channelIcon, channelKey, paymentText, mopText, SHOW_CHANNEL_TOTALS, bookletVerification, formatDuration, cascadeDateTargets, diffEntries, versionsForPr, versionsToTrim, deletedPrs, MAX_VERSIONS, reviewSequence, reviewProgress, pesoWords, buyerSuggestions
 } from "./logic.js";
 
 // ---------- Firebase (shared glc-inventory project, separate collection) ----------
@@ -316,7 +316,7 @@ onSnapshot(catalogDoc, snap => {
 // ---------- Online payment channels (GCash, BDO, ...): one shared list, extendable from the form ----------
 const LS_CHANNELS = "pre_channels_v1";
 const channelsDoc = doc(collection(db, "pr_encoder_catalog"), "channels"); // same collection as the item catalog (no new Firestore rule needed)
-const loadChannels = () => { try { const c = JSON.parse(localStorage.getItem(LS_CHANNELS)); if (Array.isArray(c) && c.length) return c; } catch { /* ignore */ } return [...DEFAULT_CHANNELS]; };
+const loadChannels = () => { try { const c = JSON.parse(localStorage.getItem(LS_CHANNELS)); if (Array.isArray(c) && c.length) return dedupeChannels(c); } catch { /* ignore */ } return [...DEFAULT_CHANNELS]; };
 let channels = loadChannels();
 function saveChannels() {
     localStorage.setItem(LS_CHANNELS, JSON.stringify(channels));
@@ -327,7 +327,7 @@ function saveChannels() {
 }
 onSnapshot(channelsDoc, snap => {
     if (snap.exists() && Array.isArray(snap.data().items) && snap.data().items.length) {
-        channels = snap.data().items;
+        channels = dedupeChannels(snap.data().items);
         localStorage.setItem(LS_CHANNELS, JSON.stringify(channels));
         fillChannelSelects();
     } else if (!snap.metadata.fromCache && localStorage.getItem(LS_CHANNELS)) saveChannels(); // first time: this device's list becomes the shared one
@@ -335,14 +335,14 @@ onSnapshot(channelsDoc, snap => {
 // Fills the two channel dropdowns (form and split) and the channel entries of the payment filter, keeping what is selected.
 function fillChannelSelects() {
     [$("fChannel"), $("sChannel")].forEach(sel => {
-        const cur = sel.value === "__new" ? "" : sel.value;
+        const cur = sel.value === "__new" || !sel.value ? "" : matchChannel(channels, sel.value); // an old spelling selects the list entry
         const list = cur && !channels.some(c => c.toLowerCase() === cur.toLowerCase()) ? [...channels, cur] : channels; // a channel on an old receipt stays selectable
-        sel.innerHTML = `<option value="">Select channel...</option>` + list.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("") + `<option value="__new">+ Add new channel...</option>`;
+        sel.innerHTML = `<option value="">Select channel...</option>` + list.map(c => `<option value="${esc(c)}">${channelIcon(c)} ${esc(c)}</option>`).join("") + `<option value="__new">+ Add new channel...</option>`;
         sel.value = cur;
     });
     const f = $("mopFilter"), cur = f.value;
     f.querySelectorAll("option[value^='channel:']").forEach(o => o.remove());
-    channels.forEach(c => f.add(new Option(`Online - ${c}`, `channel:${c}`)));
+    channels.forEach(c => f.add(new Option(`Online - ${channelIcon(c)} ${c}`, `channel:${c}`)));
     if (cur && ![...f.options].some(o => o.value === cur)) f.add(new Option(cur.replace(/^channel:/, "Online - "), cur));
     f.value = cur;
 }
@@ -374,6 +374,7 @@ function readChannel(sel, input) {
 }
 function setChannel(sel, input, value) {
     input.classList.add("hidden"); input.value = "";
+    value = value ? matchChannel(channels, value) : "";
     if (value && ![...sel.options].some(o => o.value === value)) sel.add(new Option(value, value), sel.options[sel.options.length - 1]); // not in the list: keep it selectable
     sel.value = value || "";
 }

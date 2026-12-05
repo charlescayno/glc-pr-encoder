@@ -652,6 +652,20 @@ assert.equal(normBank(undefined), '');
     assert.equal(findDuplicate(es, { pr: 105, buyer: 'Anonymous', items: it }), null, 'anonymous never matches');
     assert.equal(findDuplicate(es, { pr: 100, buyer: 'Ana Cruz', items: it }), null, 'not itself');
 }
+// Channel names: one spelling, icons
+{
+    const L = await import('./logic.js');
+    assert.equal(L.matchChannel(['GoTyme'], 'go tyme'), 'GoTyme', 'spaces and capitals ignored');
+    assert.equal(L.matchChannel([], 'METRO BANK'), 'Metrobank');
+    assert.equal(L.matchChannel(['My Wallet'], 'my wallet'), 'My Wallet', 'custom channel matches the list');
+    assert.equal(L.matchChannel([], 'Brand New'), 'Brand New', 'unknown channels stay as typed');
+    assert.equal(L.dedupeChannels(['GCash', 'GoTyme', 'landbank', 'go tyme', 'sea bank', 'METRO BANK', 'gcash', 'My Wallet']).join(','), 'GCash,GoTyme,Landbank,Sea Bank,Metrobank,My Wallet');
+    assert.equal(L.channelIcon('GCash') + L.channelIcon('Union Bank') + L.channelIcon('InstaPay') + L.channelIcon('Whatever'), '\u{1F4F1}\u{1F3E6}\u{1F501}\u{1F4B3}');
+    const mk = (pr, ch) => ({ id: 'pr_' + pr, pr, date: '2026-10-04', buyer: 'A', mop: 'Online Payment', mopChannel: ch, mopRef: '1', items: [{ desc: 'X', qty: 1, price: 100 }] });
+    const sp = paymentSplit(flatten([mk(1, 'GoTyme'), mk(2, 'go tyme')]));
+    assert.equal(JSON.stringify(sp.byChannel), '{"GoTyme":200}', 'two spellings are one channel in the totals');
+    assert.equal(filterEntries([mk(1, 'GoTyme'), mk(2, 'go tyme')], { mop: 'channel:GoTyme' }).length, 2, 'channel filter matches both spellings');
+}
 // Others payment mode: own bucket, reason in remarks, own totals line
 {
     const { buildSummaryWorkbook } = await import('./export.js');

@@ -25,9 +25,33 @@ export function normBank(s) {
 }
 export const DEFAULT_CHANNELS = ['GCash', 'BPI', 'BDO', 'PSBank', 'Security Bank', 'Maribank', 'Atome', 'GoTyme', 'InstaPay'];
 // Channel name as typed -> the one in the list (case-insensitive), or the trimmed text itself.
+// Channel names are compared without capitals, spaces or punctuation ("go tyme" = "GoTyme"), and known ones get one spelling.
+export const channelKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const CANON_CHANNELS = Object.fromEntries([...DEFAULT_CHANNELS, 'Maya', 'PNB', 'Grab Pay', 'Landbank', 'Union Bank', 'Sea Bank', 'Metrobank', 'RCBC', 'AUB', 'CIMB'].map(n => [channelKey(n), n]));
+export const canonChannel = name => { const t = String(name || '').trim(); return CANON_CHANNELS[channelKey(t)] || t; };
 export function matchChannel(list, name) {
     const t = String(name || '').trim();
-    return (list || []).find(c => c.toLowerCase() === t.toLowerCase()) || t;
+    if (!t) return '';
+    const k = channelKey(t);
+    return CANON_CHANNELS[k] || (list || []).find(c => channelKey(c) === k) || t;
+}
+// The list without duplicates: the first spelling of each channel wins, known names use their proper spelling.
+export function dedupeChannels(list) {
+    const seen = new Set(), out = [];
+    for (const c of list || []) {
+        const n = canonChannel(c), k = channelKey(n);
+        if (!k || seen.has(k)) continue;
+        seen.add(k); out.push(n);
+    }
+    return out;
+}
+// A small symbol for the dropdown: phone for e-wallets, arrows for transfer apps, building for banks, card otherwise.
+export function channelIcon(name) {
+    const k = channelKey(name);
+    if (['gcash', 'maya', 'paymaya', 'gotyme', 'atome', 'grabpay', 'shopeepay', 'coinsph'].includes(k)) return '\u{1F4F1}';
+    if (['instapay', 'pesonet'].includes(k)) return '\u{1F501}';
+    if (/bank|^(bpi|bdo|pnb|rcbc|aub|cimb|ucpb|eastwest|chinabank|psbank)$/.test(k)) return '\u{1F3E6}';
+    return '\u{1F4B3}';
 }
 
 // One payment line, e.g. "Cash 150.00" or "INVOICE REF # 689746 250.00"
@@ -235,7 +259,7 @@ export function paymentSplit(rows) {
         else if (m === 'Others') out.others = round2(out.others + amount); // its own line: not cash, not online
         else {
             out.online = round2(out.online + amount);
-            const c = String(channel || '').trim(); // '' = online payment without a channel
+            const c = canonChannel(channel); // '' = online payment without a channel; spellings of one channel count together
             out.byChannel[c] = round2((out.byChannel[c] || 0) + amount);
         }
     };
@@ -255,8 +279,8 @@ export function paymentSplit(rows) {
 
 function entryHasMop(e, mop) {
     if (mop.startsWith('channel:')) { // one online channel, e.g. "channel:GCash"
-        const ch = mop.slice(8).toLowerCase();
-        const is = (m, c) => !!m && m !== 'Cash' && m !== 'Split' && m !== 'Others' && String(c || '').trim().toLowerCase() === ch;
+        const ch = channelKey(mop.slice(8));
+        const is = (m, c) => !!m && m !== 'Cash' && m !== 'Split' && m !== 'Others' && channelKey(c) === ch;
         return is(e.mop, e.mopChannel) || (e.payments || []).some(p => is(p.method, p.channel));
     }
     // "Online Payment" = any non-cash method (GCash, bank transfer, invoice, ...).
