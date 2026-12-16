@@ -1300,3 +1300,7 @@ tr.row-flash > td { animation: rowflash 2.5s ease-out; }
 .recent-toggle i { font-size: 1.3rem; }
 .recent-collapsed #recentList, .recent-collapsed .card-head .hint { display: none; }
 @media (min-width: 721px) { .rcpt-top { min-height: 150px; } } /* the form below does not move when you switch the form of payment */
+.cons-list { display: flex; flex-direction: column; gap: 0.25rem; max-height: 55vh; overflow-y: auto; }
+.cons-row { display: flex; align-items: center; gap: 0.6rem; padding: 0.4rem 0.6rem; border: 1px solid var(--color-border); border-radius: var(--radius-sm); cursor: pointer; }
+.cons-row:hover { background: var(--color-bg-surface); }
+.cons-meta { margin-left: auto; font-size: 0.8rem; color: var(--color-text-muted); }

@@ -708,3 +708,33 @@ assert.equal(normBank(undefined), '');
     const old = parseSheet('10/4/2026\t61004\tA\tReal Talk\t2\t25\t50.00\t50.00\tOTHERS REF # donated item').entries[0];
     assert.equal(old.mop + '|' + old.remarks + '|' + old.mopRef, 'Others|donated item|', 'old Others reference becomes the reason');
 }
+
+// ---- Consolidated XLSX: totals must add up across Summary, All Receipts and Item Totals ----
+if (typeof process !== "undefined" && process.versions && process.versions.node) {
+    const { buildConsolidatedWorkbook } = await import("./export.js");
+    const { createRequire } = await import("node:module");
+    const ExcelJS = createRequire(import.meta.url)("./vendor/exceljs.min.js");
+    const round2 = n => Math.round(n * 100) / 100;
+    const mk = (start, es, marks = []) => ({ bookEntries: es, s: { ...bookletSummary(es), ...markSummary(marks, start) } });
+    const b1 = mk(57901, [
+        { id: "a", pr: 57901, date: "2026-11-02", buyer: "A", mop: "Cash", mopRef: "", items: [{ desc: "Real Talk", qty: 3, price: 25 }] },
+        { id: "b", pr: 57902, date: "2026-11-02", buyer: "B", mop: "GCash", mopRef: "123", items: [{ desc: "Real Talk", qty: 2, price: 25 }, { desc: "Accountability Card", qty: 4, price: 2 }] },
+        { id: "c", pr: 57904, date: "2026-11-03", buyer: "C", mop: "Split", mopRef: "", payments: [{ method: "Cash", amount: 30 }, { method: "GCash", amount: 20, ref: "9" }], items: [{ desc: "Real Talk", qty: 2, price: 25 }] },
+    ], [{ pr: 57903, status: "void" }]);
+    const b2 = mk(57851, [{ id: "d", pr: 57851, date: "2026-10-30", buyer: "D", mop: "Cash", mopRef: "", items: [{ desc: "Accountability Card", qty: 10, price: 2 }] }]);
+    const wb = buildConsolidatedWorkbook(ExcelJS, [b1, b2]); // given out of order on purpose
+    const val = c => (c && c.value && typeof c.value === "object" && "result" in c.value) ? c.value.result : (c ? c.value : null);
+    const sm = wb.getWorksheet("Summary");
+    assert.equal(sm.getCell("A2").value + "|" + sm.getCell("A3").value, "57851-57851|57901-57904", "booklets sorted by PR number, range = encoded numbers");
+    const cash = round2(b1.s.cash.total + b2.s.cash.total), online = round2(b1.s.online.total + b2.s.online.total);
+    assert.equal(val(sm.getCell("C4")) + "|" + val(sm.getCell("D4")), cash + "|" + online, "summary footer totals");
+    assert.equal(val(sm.getCell("E4")), round2(cash + online), "total sales");
+    assert.equal(sm.getCell("G3").value, 1, "void count");
+    const ar = wb.getWorksheet("All Receipts");
+    let rows = 0, lineTotal = 0; ar.eachRow((r, n) => { if (n > 1 && typeof r.getCell(8).value === "number") { rows++; lineTotal = round2(lineTotal + r.getCell(8).value); } });
+    assert.equal(lineTotal, round2(cash + online), "every receipt line is listed and adds up to total sales");
+    const it = wb.getWorksheet("Item Totals");
+    let last = it.rowCount; assert.equal(it.getCell(last, 1).value, "TOTAL");
+    assert.equal(val(it.getCell(last, 4)) + "|" + val(it.getCell(last, 6)) + "|" + val(it.getCell(last, 8)), cash + "|" + online + "|" + round2(cash + online), "item totals match the summary");
+    console.log("consolidated export tests passed");
+}

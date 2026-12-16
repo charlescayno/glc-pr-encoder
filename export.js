@@ -389,3 +389,146 @@ export async function downloadSummaryXlsx(s, bookEntries, counts, preparedBy) {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
 }
+// ---- Consolidated XLSX: several booklets in one workbook (Summary, All Receipts, Item Totals) ----
+// `booklets` = [{ s, bookEntries }]; s = bookletSummary(bookEntries) + markSummary(marks, start). firstPr / lastPr are the PR numbers actually encoded.
+const YELLOW_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFF00" } };
+const BAND_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FF9BC2E6" } };
+const GREEN_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FF92D050" } };
+const rangeText = s => `${s.firstPr}-${s.lastPr}`;
+const sortedBooklets = booklets => [...booklets].sort((a, b) => a.s.firstPr - b.s.firstPr);
+const sectionTotal = (s, key) => (s[key] && s[key].total) || 0;
+
+// Item totals across all booklets: one row per item + price with cash / online / others qty and amount.
+// A split-payment row only carries the amount that was paid in that section, so its quantity is that amount / price.
+export function consolidatedItems(booklets) {
+    const kinds = ["cash", "online", "others"];
+    const map = new Map();
+    for (const { s } of booklets) for (const kind of kinds) for (const r of (s[kind] && s[kind].rows) || []) {
+        const desc = r.baseDesc || r.desc, key = desc + "\u0000" + r.price;
+        const cur = map.get(key) || { desc, price: r.price, cash: { qty: 0, total: 0 }, online: { qty: 0, total: 0 }, others: { qty: 0, total: 0 } };
+        cur[kind].qty = round2(cur[kind].qty + (r.split && r.price ? r.total / r.price : r.qty));
+        cur[kind].total = round2(cur[kind].total + r.total);
+        map.set(key, cur);
+    }
+    return categoryGroups({ rows: [...map.values()] });
+}
+
+export function buildConsolidatedWorkbook(ExcelJS, booklets) {
+    const list = sortedBooklets(booklets);
+    const wb = new ExcelJS.Workbook();
+    const hasOthers = list.some(b => sectionTotal(b.s, "others") > 0);
+    const portrait = { paperSize: 1, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+    const landscape = { ...portrait, orientation: "landscape" };
+
+    // ---- Sheet 1: Summary (one row per booklet) ----
+    const sm = wb.addWorksheet("Summary", { pageSetup: portrait });
+    const head = ["PR NUMBER:", "DATE:", "CASH AMOUNT:", "ONLINE:", ...(hasOthers ? ["OTHERS:"] : []), "TOTAL SALES:", "RECEIPTS:", "VOID:", "NOT USED:"];
+    sm.columns = head.map((h, i) => ({ width: i === 0 ? 18 : i === 1 ? 24 : 15 }));
+    head.forEach((h, i) => { const c = sm.getCell(1, 1 + i); c.value = h; styleCell(c); c.font = { bold: true, size: 12 }; c.fill = YELLOW_FILL; });
+    const numCols = [];
+    list.forEach(({ s, bookEntries }, i) => {
+        const r = 2 + i;
+        const vals = [rangeText(s), s.dateRange || "", sectionTotal(s, "cash"), sectionTotal(s, "online"), ...(hasOthers ? [sectionTotal(s, "others")] : []), null, bookEntries.length, s.void.length, s.unused.length];
+        const salesCol = 5 + (hasOthers ? 1 : 0);
+        vals.forEach((v, j) => {
+            const c = sm.getCell(r, 1 + j);
+            c.value = v;
+            styleCell(c);
+            if (j >= 2 && j < salesCol - 1) c.numFmt = NUM; // cash / online / others
+        });
+        const sc = sm.getCell(r, salesCol);
+        const letters = ["C", "D", ...(hasOthers ? ["E"] : [])];
+        const total = round2(sectionTotal(s, "cash") + sectionTotal(s, "online") + sectionTotal(s, "others"));
+        sc.value = { formula: letters.map(l => `${l}${r}`).join("+"), result: total };
+        sc.numFmt = NUM; sc.font = { bold: true };
+    });
+    const last = 1 + list.length, foot = last + 1;
+    const col = n => String.fromCharCode(64 + n);
+    const salesCol = 5 + (hasOthers ? 1 : 0);
+    const sums = [3, 4, ...(hasOthers ? [5] : []), salesCol, salesCol + 1, salesCol + 2, salesCol + 3];
+    const resultOf = n => {
+        if (n === 3) return round2(list.reduce((t, b) => t + sectionTotal(b.s, "cash"), 0));
+        if (n === 4) return round2(list.reduce((t, b) => t + sectionTotal(b.s, "online"), 0));
+        if (hasOthers && n === 5) return round2(list.reduce((t, b) => t + sectionTotal(b.s, "others"), 0));
+        if (n === salesCol) return round2(list.reduce((t, b) => t + sectionTotal(b.s, "cash") + sectionTotal(b.s, "online") + sectionTotal(b.s, "others"), 0));
+        if (n === salesCol + 1) return list.reduce((t, b) => t + b.bookEntries.length, 0);
+        if (n === salesCol + 2) return list.reduce((t, b) => t + b.s.void.length, 0);
+        return list.reduce((t, b) => t + b.s.unused.length, 0);
+    };
+    for (let n = 1; n <= head.length; n++) {
+        const c = sm.getCell(foot, n);
+        styleCell(c); c.font = { bold: true, size: 12 }; c.fill = YELLOW_FILL;
+        if (n === 1) c.value = "TOTAL:";
+        if (sums.includes(n)) { c.value = list.length ? { formula: `SUM(${col(n)}2:${col(n)}${last})`, result: resultOf(n) } : 0; if (n <= salesCol) c.numFmt = NUM; }
+    }
+    sm.views = [{ state: "frozen", ySplit: 1 }];
+
+    // ---- Sheet 2: All Receipts (every receipt row of every booklet) ----
+    const ar = wb.addWorksheet("All Receipts", { pageSetup: landscape });
+    ar.columns = [{ width: 14 }, { width: 12 }, { width: 12 }, { width: 22 }, { width: 28 }, { width: 8 }, { width: 13 }, { width: 13 }, { width: 14 }, { width: 38 }];
+    const body = [], fills = [], descCells = [];
+    list.forEach(({ s, bookEntries }) => {
+        bookletRows(s, bookEntries).forEach(x => {
+            const cells = x.mark ? markCells(x) : [x.first ? mdy(x.entry.date) : "", x.first ? x.pr : "", x.first ? x.buyer : "", x.desc, x.qty, x.price, x.total, x.grand, mopCell(x)];
+            body.push([rangeText(s), ...cells]);
+            fills.push(x.mark ? GREY : (!!x.mop && x.mop.trim().toLowerCase() !== "cash") ? BLUE : null);
+            descCells.push(x.mark ? null : x.desc);
+        });
+    });
+    writeTable(ar, 1, 1, ["BOOKLET", "DATE", "PR NUMBER", "BUYER", "SOLD ITEMS", "QTY", "UNIT PRICE", "TOTAL", "GRAND TOTAL", "MOP / NOTE"], body, null,
+        [null, null, null, null, null, QTY, NUM, NUM, NUM, null], fills);
+    descCells.forEach((d, i) => { if (d) colorItemCell(ar.getCell(2 + i, 5), d); });
+    ar.views = [{ state: "frozen", ySplit: 1 }];
+    if (body.length) ar.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1 + body.length, column: 10 } };
+
+    // ---- Sheet 3: Item Totals (cash vs online across all booklets, grouped by category) ----
+    const it = wb.addWorksheet("Item Totals", { pageSetup: portrait });
+    const kinds = [["CASH", "cash"], ["ONLINE", "online"], ...(hasOthers ? [["OTHERS", "others"]] : [])];
+    const width = 2 + kinds.length * 2 + 2;
+    it.columns = [{ width: 44 }, { width: 13 }, ...Array.from({ length: width - 2 }, () => ({ width: 14 }))];
+    const heads = ["ITEM NAME", "Selling Price", ...kinds.flatMap(([l]) => [`${l} QTY`, `${l} AMOUNT`]), "TOTAL QTY", "TOTAL AMOUNT"];
+    heads.forEach((h, i) => { const c = it.getCell(1, 1 + i); c.value = h; styleCell(c); c.font = { bold: true }; c.fill = BAND_FILL; });
+    let r = 2;
+    const itemRows = [], grand = new Array(width).fill(0);
+    consolidatedItems(list).forEach(g => {
+        const gc = it.getCell(r, 1); gc.value = g.name;
+        for (let n = 1; n <= width; n++) { const c = it.getCell(r, n); styleCell(c); c.fill = GREEN_FILL; c.font = { bold: true }; c.alignment = { horizontal: "left", vertical: "middle" }; }
+        r += 1;
+        g.rows.forEach(row => {
+            const qtys = kinds.map(([, k]) => row[k].qty), amts = kinds.map(([, k]) => row[k].total);
+            const vals = [row.desc, row.price, ...kinds.flatMap((_, i) => [qtys[i], amts[i]]), round2(qtys.reduce((a, b) => a + b, 0)), round2(amts.reduce((a, b) => a + b, 0))];
+            vals.forEach((v, j) => {
+                const c = it.getCell(r, 1 + j);
+                c.value = v; styleCell(c);
+                c.alignment = { horizontal: j ? "right" : "left", vertical: "middle", wrapText: true };
+                if (j === 1) c.numFmt = NUM;
+                else if (j >= 2) c.numFmt = (j - 2) % 2 === 0 && j < width - 2 ? QTY : (j === width - 2 ? QTY : NUM);
+                if (j >= 2) grand[j] = round2(grand[j] + v);
+            });
+            colorItemCell(it.getCell(r, 1), row.desc);
+            itemRows.push(r);
+            r += 1;
+        });
+    });
+    const totalRow = r;
+    for (let n = 1; n <= width; n++) {
+        const c = it.getCell(totalRow, n);
+        styleCell(c); c.font = { bold: true }; c.fill = GREY;
+        if (n === 1) c.value = "TOTAL";
+        else if (n >= 3) { c.value = itemRows.length ? { formula: `SUM(${col(n)}2:${col(n)}${totalRow - 1})`, result: grand[n - 1] } : 0; c.numFmt = (n - 3) % 2 === 0 && n < width ? QTY : (n === width - 1 ? QTY : NUM); }
+    }
+    it.views = [{ state: "frozen", ySplit: 1 }];
+    return wb;
+}
+
+export async function downloadConsolidatedXlsx(booklets) {
+    const list = sortedBooklets(booklets);
+    await loadScript(LIBS.exceljs);
+    const wb = buildConsolidatedWorkbook(window.ExcelJS, list);
+    const buf = await wb.xlsx.writeBuffer();
+    const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+    const a = document.createElement("a");
+    a.href = url; a.download = list.length ? `PR Consolidated ${list[0].s.firstPr}-${list[list.length - 1].s.lastPr}.xlsx` : "PR Consolidated.xlsx";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
+}

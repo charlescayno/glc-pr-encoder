@@ -266,6 +266,7 @@
                                 <button class="btn" id="importBtn"><i class="ri-upload-2-line"></i><span>Import</span></button>
                                 <button class="btn" id="copyBtn"><i class="ri-file-copy-line"></i><span>Copy table</span></button>
                                 <button class="btn" id="csvBtn"><i class="ri-file-excel-2-line"></i><span>CSV</span></button>
+                                <button class="btn" id="consolidatedBtn" title="One Excel file: summary per booklet, every receipt, item totals"><i class="ri-file-excel-line"></i><span>Consolidated XLSX</span></button>
                                 <button class="btn" id="printBtn"><i class="ri-printer-line"></i><span>Print summary</span></button>
                             </div>
                         </div>
@@ -362,6 +363,24 @@
                 <span id="importInfo" class="import-info"></span>
                 <button class="btn btn-secondary" id="importSample">Load sample (09-20-2026, 42701-42750)</button>
                 <button class="btn btn-primary" id="importGo" disabled>Import</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Consolidated XLSX modal -->
+    <div class="modal-overlay hidden no-print" id="consolidatedModal">
+        <div class="modal">
+            <div class="modal-head">
+                <h2>Consolidated Excel</h2>
+                <button class="btn btn-close" id="consolidatedClose" title="Close (Esc)"><i class="ri-close-line"></i> Close</button>
+            </div>
+            <p class="modal-note">One workbook with three sheets: <b>Summary</b> (cash and online per booklet), <b>All Receipts</b> (every receipt row) and <b>Item Totals</b>. Tick the booklets to include.</p>
+            <div class="modal-body"><div id="consolidatedList" class="cons-list"></div></div>
+            <div class="modal-foot">
+                <span id="consolidatedInfo" class="import-info"></span>
+                <button class="btn btn-secondary" id="consolidatedAll">Select all</button>
+                <button class="btn btn-secondary" id="consolidatedNone">Select none</button>
+                <button class="btn btn-primary" id="consolidatedGo"><i class="ri-download-2-line"></i> Download XLSX</button>
             </div>
         </div>
     </div>

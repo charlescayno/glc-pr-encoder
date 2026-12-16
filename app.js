@@ -1,4 +1,4 @@
-import { downloadBookletPdf, viewBookletPdf, printBookletPdf, downloadSummaryXlsx } from "./export.js";
+import { downloadBookletPdf, viewBookletPdf, printBookletPdf, downloadSummaryXlsx, downloadConsolidatedXlsx } from "./export.js";
 import { renderSalesSheet } from "./sales-sheet.js";
 import { renderAnalytics } from "./analytics.js";
 import { dateFarFromBooklet, itemColor, markSummary, bookletSummary, summaryTSV, parseSheet, importChanges, skipMarked, withMarks, markLabel, normBank, changedSinceCheck, findDuplicate } from "./logic.js";
@@ -2598,6 +2598,34 @@ function renderImportDetail(parsed, ch) {
 }
 $("importBtn").addEventListener("click", () => { $("importText").value = ""; importPreview(); $("importModal").classList.remove("hidden"); $("importText").focus(); });
 $("importClose").addEventListener("click", () => $("importModal").classList.add("hidden"));
+
+// ---- Consolidated XLSX: pick booklets, then one workbook (Summary / All Receipts / Item Totals) ----
+const CONSOLIDATED_DEFAULT = [55601, 55651, 56001, 56051, 56801, 56851, 57501, 57551, 57601, 57651, 57701, 57751, 57801, 57851, 57901]; // booklets ticked at first
+const bookEntriesOf = start => entries.filter(e => bookletStart(e.pr) === start);
+function consolidatedChecked() { return [...$("consolidatedList").querySelectorAll("input:checked")].map(i => Number(i.value)); }
+function consolidatedInfo() { const n = consolidatedChecked().length; $("consolidatedInfo").textContent = `${n} booklet${n === 1 ? "" : "s"} selected`; $("consolidatedGo").disabled = !n; }
+function openConsolidated() {
+    const starts = bookletStarts(entries);
+    $("consolidatedList").innerHTML = starts.length ? starts.map(st => {
+        const es = bookEntriesOf(st), prs = es.map(e => Number(e.pr));
+        const done = es.every(e => e.checkedAt);
+        return `<label class="cons-row"><input type="checkbox" value="${st}"${CONSOLIDATED_DEFAULT.includes(st) ? " checked" : ""}> <b>${Math.min(...prs)}-${Math.max(...prs)}</b> <span class="cons-meta">${es.length} receipt${es.length === 1 ? "" : "s"}${done ? " &middot; verified" : ""}</span></label>`;
+    }).join("") : `<p class="modal-note">No receipts yet.</p>`;
+    consolidatedInfo();
+    $("consolidatedModal").classList.remove("hidden");
+}
+$("consolidatedBtn").addEventListener("click", openConsolidated);
+$("consolidatedClose").addEventListener("click", () => $("consolidatedModal").classList.add("hidden"));
+$("consolidatedList").addEventListener("change", consolidatedInfo);
+$("consolidatedAll").addEventListener("click", () => { $("consolidatedList").querySelectorAll("input").forEach(i => { i.checked = true; }); consolidatedInfo(); });
+$("consolidatedNone").addEventListener("click", () => { $("consolidatedList").querySelectorAll("input").forEach(i => { i.checked = false; }); consolidatedInfo(); });
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("consolidatedModal").classList.contains("hidden")) $("consolidatedModal").classList.add("hidden"); });
+$("consolidatedGo").addEventListener("click", async () => {
+    const booklets = consolidatedChecked().map(st => { const bookEntries = bookEntriesOf(st); return { bookEntries, s: { ...bookletSummary(bookEntries), ...markSummary(marks, st) } }; });
+    if (!booklets.length) return;
+    try { await downloadConsolidatedXlsx(booklets); $("consolidatedModal").classList.add("hidden"); }
+    catch (err) { console.error(err); toast("Could not create the file. Try again."); }
+});
 $("importText").addEventListener("input", importPreview);
 $("importSample").addEventListener("click", () => { $("importText").value = SHEET_0920; importPreview(); });
 $("importGo").addEventListener("click", async () => {
