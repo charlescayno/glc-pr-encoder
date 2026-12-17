@@ -288,22 +288,20 @@ function cashCountRows(counts) {
     };
 }
 
-// Builds the workbook with an ExcelJS constructor (kept separate from the download so it can be tested).
-export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy) {
-    const wb = new ExcelJS.Workbook();
-    const letter = { paperSize: 1, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+const argbOf = c => ({ type: "pattern", pattern: "solid", fgColor: { argb: "FF" + c.map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase() } });
 
-    // ---- Sheet 1: TOP Sheet (same layout as the PDF: PR range, CASH and ONLINE PAYMENT items by category) ----
-    const top = wb.addWorksheet("TOP Sheet", { pageSetup: { paperSize: 1, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 1 } });
-    top.columns = [{ width: 44 }, { width: 10 }, { width: 16 }, { width: 14 }];
-    const argb = c => ({ type: "pattern", pattern: "solid", fgColor: { argb: "FF" + c.map(v => v.toString(16).padStart(2, "0")).join("").toUpperCase() } });
-    const bandFill = argb(BAND), greenFill = argb(GREEN);
-    top.getCell("A1").value = `PR No.: ${s.firstPr}-${s.lastPr}`;
-    top.getCell("A1").fill = argb(YELLOW);
-    top.getCell("C1").value = `Date: ${dashDate(s.dateRange)}`;
-    top.getCell("A1").font = top.getCell("C1").font = { bold: true, size: 12 };
+// Writes the TOP sheet (PR range and date, then the CASH / ONLINE PAYMENT tally by category) into `ws`, first row at `r0`.
+// `cols` = the sheet columns (1-based) used by the item name (spans columns 1..span), QTY, Selling Price and Total.
+// Returns the next free row.
+function writeTopSheet(ws, s, r0 = 1, cols = { span: 1, qty: 2, price: 3, total: 4 }) {
+    const bandFill = argbOf(BAND), greenFill = argbOf(GREEN);
+    const colOf = [1, cols.qty, cols.price, cols.total];
+    ws.getCell(r0, 1).value = `PR No.: ${s.firstPr}-${s.lastPr}`;
+    ws.getCell(r0, 1).fill = argbOf(YELLOW);
+    ws.getCell(r0, cols.price).value = `Date: ${dashDate(s.dateRange)}`;
+    ws.getCell(r0, 1).font = ws.getCell(r0, cols.price).font = { bold: true, size: 12 };
     const { rows: tRows, kinds } = topSheetRows(s);
-    let r = 3, bandNo = 0;
+    let r = r0 + 2, bandNo = 0;
     const secList = [s.cash, s.online, s.others];
     tRows.forEach((cells, i) => {
         const k = kinds[i];
@@ -314,36 +312,45 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
         const chanRow = k === "chan" ? (s.channels || []).find(x => `   ${x.channel}` === cells[0]) : null;
         const vals = rawRow ? [rawRow.label || rawRow.desc, rawRow.qty, rawRow.price, rawRow.total] : k === "total" ? ["TOTAL", "", "", sec.total] : chanRow ? [cells[0], "", "", chanRow.total] : cells;
         vals.forEach((v, j) => {
-            const c = top.getCell(r, 1 + j);
-            c.value = v === "" ? null : v;
-            c.border = BORDER;
-            c.alignment = { horizontal: k === "head" && j ? "center" : j ? "right" : "left", vertical: "middle" };
-            if ((k === "item" || k === "split") && j) c.numFmt = j === 1 ? QTY : NUM;
-            if (k === "split") c.fill = argb(ORANGE);
-            if ((k === "total" || k === "chan") && j === 3) c.numFmt = NUM;
-            if (k === "chan") c.font = { italic: true };
-            if (k === "band" || k === "head") { c.fill = bandFill; c.font = { bold: true, underline: k === "head" }; }
-            if (k === "cat") { c.fill = greenFill; c.font = { bold: true }; }
-            if (k === "total") c.font = { bold: true };
+            // The item name may span several columns (every cell of the span gets the same look; merged below).
+            const targets = j === 0 ? Array.from({ length: cols.span }, (_, n) => 1 + n) : [colOf[j]];
+            targets.forEach((tc, n) => {
+                const c = ws.getCell(r, tc);
+                if (n === 0) c.value = v === "" ? null : v;
+                c.border = BORDER;
+                c.alignment = { horizontal: k === "head" && j ? "center" : j ? "right" : "left", vertical: "middle" };
+                if (n === 0 && (k === "item" || k === "split") && j) c.numFmt = j === 1 ? QTY : NUM;
+                if (k === "split") c.fill = argbOf(ORANGE);
+                if (n === 0 && (k === "total" || k === "chan") && j === 3) c.numFmt = NUM;
+                if (k === "chan") c.font = { italic: true };
+                if (k === "band" || k === "head") { c.fill = bandFill; c.font = { bold: true, underline: k === "head" }; }
+                if (k === "cat") { c.fill = greenFill; c.font = { bold: true }; }
+                if (k === "total") c.font = { bold: true };
+            });
         });
-        if (rawRow && rawRow.label) { top.getCell(r, 1).alignment = { horizontal: "left", vertical: "middle", wrapText: true }; top.getRow(r).height = Math.max(15, Math.ceil(rawRow.label.length / 42) * 15); } // a long note wraps inside the item cell
-        if (k === "band") top.mergeCells(r, 1, r, 4);
+        if (rawRow && rawRow.label) { ws.getCell(r, 1).alignment = { horizontal: "left", vertical: "middle", wrapText: true }; ws.getRow(r).height = Math.max(15, Math.ceil(rawRow.label.length / 42) * 15); } // a long note wraps inside the item cell
+        if (k === "band") ws.mergeCells(r, 1, r, cols.total);
+        else if (cols.span > 1) ws.mergeCells(r, 1, r, cols.span);
         r += 1;
     });
-    // ---- Sheet 2: PR Booklet ----
-    const bk = wb.addWorksheet("PR Booklet", { pageSetup: letter });
-    bk.columns = [{ width: 12 }, { width: 12 }, { width: 16 }, { width: 24 }, { width: 8 }, { width: 13 }, { width: 13 }, { width: 14 }, { width: 40 }];
+    return r;
+}
+
+// Writes the PR booklet log (receipt rows, totals, cash count, notes, signature lines) into `ws`, first row at `r0`.
+// The sheet needs the 9 booklet columns (see BOOKLET_COLS). Returns the next free row.
+const BOOKLET_COLS = [{ width: 12 }, { width: 12 }, { width: 16 }, { width: 24 }, { width: 8 }, { width: 13 }, { width: 13 }, { width: 14 }, { width: 40 }];
+function writeBookletLog(bk, s, bookEntries, counts, preparedBy, r0 = 1) {
     const rows = bookletRows(s, bookEntries);
     const body = rows.map(x => x.mark ? markCells(x) : [x.first ? mdy(x.entry.date) : "", x.first ? x.pr : "", x.first ? x.buyer : "", x.desc, x.qty, x.price, x.total, x.grand,
         mopCell(x)]);
     // Invoice / online payment receipts are highlighted blue, on every item row of the receipt.
     const fills = rows.map(x => x.mark ? GREY : (!!x.mop && x.mop.trim().toLowerCase() !== "cash") ? BLUE : null);
-    r = writeTable(bk, 1, 1, ["DATE", "PR NUMBER", "BUYER", "SOLD ITEMS", "QTY", "UNIT PRICE", "TOTAL", "GRAND TOTAL", ""], body, null,
+    let r = writeTable(bk, r0, 1, ["DATE", "PR NUMBER", "BUYER", "SOLD ITEMS", "QTY", "UNIT PRICE", "TOTAL", "GRAND TOTAL", ""], body, null,
         [null, null, null, null, QTY, NUM, NUM, NUM, null], fills);
     rows.forEach((x, i) => {
         if (x.mark) return;
-        colorItemCell(bk.getCell(2 + i, 4), x.desc);
-        if (x.first && x.remarks) { const c = bk.getCell(2 + i, 9); if (cashLike(x)) c.font = { italic: true }; c.alignment = { ...(c.alignment || {}), wrapText: true, vertical: "middle" }; } // remark (cash: italic; split: second line)
+        colorItemCell(bk.getCell(r0 + 1 + i, 4), x.desc);
+        if (x.first && x.remarks) { const c = bk.getCell(r0 + 1 + i, 9); if (cashLike(x)) c.font = { italic: true }; c.alignment = { ...(c.alignment || {}), wrapText: true, vertical: "middle" }; } // remark (cash: italic; split: second line)
     });
     bk.getCell(r, 1).value = "*** NOTHING FOLLOWS ***";
     bk.mergeCells(r, 1, r, 9);
@@ -376,6 +383,21 @@ export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy
     bk.getCell(r + 3, 1).value = "Checked By:";
     if (verifiedOn(bookEntries)) bk.getCell(r + 3, 4).value = `Verified on: ${verifiedOn(bookEntries)}`;
     bk.getCell(r + 6, 1).value = "Received By:";
+    return r + 7;
+}
+
+// Builds the workbook with an ExcelJS constructor (kept separate from the download so it can be tested).
+export function buildSummaryWorkbook(ExcelJS, s, bookEntries, counts, preparedBy) {
+    const wb = new ExcelJS.Workbook();
+    const letter = { paperSize: 1, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
+    // Sheet 1: TOP Sheet (same layout as the PDF: PR range, CASH and ONLINE PAYMENT items by category)
+    const top = wb.addWorksheet("TOP Sheet", { pageSetup: { paperSize: 1, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 1 } });
+    top.columns = [{ width: 44 }, { width: 10 }, { width: 16 }, { width: 14 }];
+    writeTopSheet(top, s);
+    // Sheet 2: PR Booklet
+    const bk = wb.addWorksheet("PR Booklet", { pageSetup: letter });
+    bk.columns = BOOKLET_COLS;
+    writeBookletLog(bk, s, bookEntries, counts, preparedBy);
     return wb;
 }
 
@@ -389,47 +411,31 @@ export async function downloadSummaryXlsx(s, bookEntries, counts, preparedBy) {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
 }
-// ---- Consolidated XLSX: several booklets in one workbook (Summary, All Receipts, Item Totals) ----
-// `booklets` = [{ s, bookEntries }]; s = bookletSummary(bookEntries) + markSummary(marks, start). firstPr / lastPr are the PR numbers actually encoded.
+// ---- Consolidated XLSX: a Summary tab, then one tab per booklet (TOP sheet over the PR booklet log) ----
+// `booklets` = [{ s, bookEntries, counts }], kept in the given order. s = bookletSummary(bookEntries) + markSummary(...),
+// with firstPr / lastPr set to the booklet range shown on the tab; counts = the cash count rows (as for the PR Booklet sheet).
 const YELLOW_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFF00" } };
-const BAND_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FF9BC2E6" } };
-const GREEN_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FF92D050" } };
 const rangeText = s => `${s.firstPr}-${s.lastPr}`;
-const sortedBooklets = booklets => [...booklets].sort((a, b) => a.s.firstPr - b.s.firstPr);
 const sectionTotal = (s, key) => (s[key] && s[key].total) || 0;
+// Booklet tab columns: the item name of the TOP sheet spans A:D, then QTY, Selling Price and Total sit in E, F, G above the log columns.
+const TOP_IN_TAB = { span: 4, qty: 5, price: 6, total: 7 };
 
-// Item totals across all booklets: one row per item + price with cash / online / others qty and amount.
-// A split-payment row only carries the amount that was paid in that section, so its quantity is that amount / price.
-export function consolidatedItems(booklets) {
-    const kinds = ["cash", "online", "others"];
-    const map = new Map();
-    for (const { s } of booklets) for (const kind of kinds) for (const r of (s[kind] && s[kind].rows) || []) {
-        const desc = r.baseDesc || r.desc, key = desc + "\u0000" + r.price;
-        const cur = map.get(key) || { desc, price: r.price, cash: { qty: 0, total: 0 }, online: { qty: 0, total: 0 }, others: { qty: 0, total: 0 } };
-        cur[kind].qty = round2(cur[kind].qty + (r.split && r.price ? r.total / r.price : r.qty));
-        cur[kind].total = round2(cur[kind].total + r.total);
-        map.set(key, cur);
-    }
-    return categoryGroups({ rows: [...map.values()] });
-}
-
-export function buildConsolidatedWorkbook(ExcelJS, booklets) {
-    const list = sortedBooklets(booklets);
+export function buildConsolidatedWorkbook(ExcelJS, booklets, preparedBy = "Ynah Orgasan") {
+    const list = booklets;
     const wb = new ExcelJS.Workbook();
     const hasOthers = list.some(b => sectionTotal(b.s, "others") > 0);
     const portrait = { paperSize: 1, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 };
-    const landscape = { ...portrait, orientation: "landscape" };
 
     // ---- Sheet 1: Summary (one row per booklet) ----
     const sm = wb.addWorksheet("Summary", { pageSetup: portrait });
     const head = ["PR NUMBER:", "DATE:", "CASH AMOUNT:", "ONLINE:", ...(hasOthers ? ["OTHERS:"] : []), "TOTAL SALES:", "RECEIPTS:", "VOID:", "NOT USED:"];
+    const salesCol = 5 + (hasOthers ? 1 : 0); // 1-based column of TOTAL SALES
     sm.columns = head.map((h, i) => ({ width: i === 0 ? 18 : i === 1 ? 24 : 15 }));
     head.forEach((h, i) => { const c = sm.getCell(1, 1 + i); c.value = h; styleCell(c); c.font = { bold: true, size: 12 }; c.fill = YELLOW_FILL; });
-    const numCols = [];
+    const salesOf = s => round2(sectionTotal(s, "cash") + sectionTotal(s, "online") + sectionTotal(s, "others"));
     list.forEach(({ s, bookEntries }, i) => {
         const r = 2 + i;
         const vals = [rangeText(s), s.dateRange || "", sectionTotal(s, "cash"), sectionTotal(s, "online"), ...(hasOthers ? [sectionTotal(s, "others")] : []), null, bookEntries.length, s.void.length, s.unused.length];
-        const salesCol = 5 + (hasOthers ? 1 : 0);
         vals.forEach((v, j) => {
             const c = sm.getCell(r, 1 + j);
             c.value = v;
@@ -437,20 +443,17 @@ export function buildConsolidatedWorkbook(ExcelJS, booklets) {
             if (j >= 2 && j < salesCol - 1) c.numFmt = NUM; // cash / online / others
         });
         const sc = sm.getCell(r, salesCol);
-        const letters = ["C", "D", ...(hasOthers ? ["E"] : [])];
-        const total = round2(sectionTotal(s, "cash") + sectionTotal(s, "online") + sectionTotal(s, "others"));
-        sc.value = { formula: letters.map(l => `${l}${r}`).join("+"), result: total };
+        sc.value = { formula: ["C", "D", ...(hasOthers ? ["E"] : [])].map(l => `${l}${r}`).join("+"), result: salesOf(s) };
         sc.numFmt = NUM; sc.font = { bold: true };
     });
     const last = 1 + list.length, foot = last + 1;
     const col = n => String.fromCharCode(64 + n);
-    const salesCol = 5 + (hasOthers ? 1 : 0);
     const sums = [3, 4, ...(hasOthers ? [5] : []), salesCol, salesCol + 1, salesCol + 2, salesCol + 3];
     const resultOf = n => {
         if (n === 3) return round2(list.reduce((t, b) => t + sectionTotal(b.s, "cash"), 0));
         if (n === 4) return round2(list.reduce((t, b) => t + sectionTotal(b.s, "online"), 0));
         if (hasOthers && n === 5) return round2(list.reduce((t, b) => t + sectionTotal(b.s, "others"), 0));
-        if (n === salesCol) return round2(list.reduce((t, b) => t + sectionTotal(b.s, "cash") + sectionTotal(b.s, "online") + sectionTotal(b.s, "others"), 0));
+        if (n === salesCol) return round2(list.reduce((t, b) => t + salesOf(b.s), 0));
         if (n === salesCol + 1) return list.reduce((t, b) => t + b.bookEntries.length, 0);
         if (n === salesCol + 2) return list.reduce((t, b) => t + b.s.void.length, 0);
         return list.reduce((t, b) => t + b.s.unused.length, 0);
@@ -463,72 +466,24 @@ export function buildConsolidatedWorkbook(ExcelJS, booklets) {
     }
     sm.views = [{ state: "frozen", ySplit: 1 }];
 
-    // ---- Sheet 2: All Receipts (every receipt row of every booklet) ----
-    const ar = wb.addWorksheet("All Receipts", { pageSetup: landscape });
-    ar.columns = [{ width: 14 }, { width: 12 }, { width: 12 }, { width: 22 }, { width: 28 }, { width: 8 }, { width: 13 }, { width: 13 }, { width: 14 }, { width: 38 }];
-    const body = [], fills = [], descCells = [];
-    list.forEach(({ s, bookEntries }) => {
-        bookletRows(s, bookEntries).forEach(x => {
-            const cells = x.mark ? markCells(x) : [x.first ? mdy(x.entry.date) : "", x.first ? x.pr : "", x.first ? x.buyer : "", x.desc, x.qty, x.price, x.total, x.grand, mopCell(x)];
-            body.push([rangeText(s), ...cells]);
-            fills.push(x.mark ? GREY : (!!x.mop && x.mop.trim().toLowerCase() !== "cash") ? BLUE : null);
-            descCells.push(x.mark ? null : x.desc);
-        });
+    // ---- One tab per booklet: the TOP sheet, then the PR booklet log below it ----
+    list.forEach(({ s, bookEntries, counts }) => {
+        const ws = wb.addWorksheet(rangeText(s), { pageSetup: portrait });
+        ws.columns = BOOKLET_COLS;
+        const next = writeTopSheet(ws, s, 1, TOP_IN_TAB);
+        writeBookletLog(ws, s, bookEntries, counts || [], preparedBy, next + 2);
     });
-    writeTable(ar, 1, 1, ["BOOKLET", "DATE", "PR NUMBER", "BUYER", "SOLD ITEMS", "QTY", "UNIT PRICE", "TOTAL", "GRAND TOTAL", "MOP / NOTE"], body, null,
-        [null, null, null, null, null, QTY, NUM, NUM, NUM, null], fills);
-    descCells.forEach((d, i) => { if (d) colorItemCell(ar.getCell(2 + i, 5), d); });
-    ar.views = [{ state: "frozen", ySplit: 1 }];
-    if (body.length) ar.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1 + body.length, column: 10 } };
-
-    // ---- Sheet 3: Item Totals (cash vs online across all booklets, grouped by category) ----
-    const it = wb.addWorksheet("Item Totals", { pageSetup: portrait });
-    const kinds = [["CASH", "cash"], ["ONLINE", "online"], ...(hasOthers ? [["OTHERS", "others"]] : [])];
-    const width = 2 + kinds.length * 2 + 2;
-    it.columns = [{ width: 44 }, { width: 13 }, ...Array.from({ length: width - 2 }, () => ({ width: 14 }))];
-    const heads = ["ITEM NAME", "Selling Price", ...kinds.flatMap(([l]) => [`${l} QTY`, `${l} AMOUNT`]), "TOTAL QTY", "TOTAL AMOUNT"];
-    heads.forEach((h, i) => { const c = it.getCell(1, 1 + i); c.value = h; styleCell(c); c.font = { bold: true }; c.fill = BAND_FILL; });
-    let r = 2;
-    const itemRows = [], grand = new Array(width).fill(0);
-    consolidatedItems(list).forEach(g => {
-        const gc = it.getCell(r, 1); gc.value = g.name;
-        for (let n = 1; n <= width; n++) { const c = it.getCell(r, n); styleCell(c); c.fill = GREEN_FILL; c.font = { bold: true }; c.alignment = { horizontal: "left", vertical: "middle" }; }
-        r += 1;
-        g.rows.forEach(row => {
-            const qtys = kinds.map(([, k]) => row[k].qty), amts = kinds.map(([, k]) => row[k].total);
-            const vals = [row.desc, row.price, ...kinds.flatMap((_, i) => [qtys[i], amts[i]]), round2(qtys.reduce((a, b) => a + b, 0)), round2(amts.reduce((a, b) => a + b, 0))];
-            vals.forEach((v, j) => {
-                const c = it.getCell(r, 1 + j);
-                c.value = v; styleCell(c);
-                c.alignment = { horizontal: j ? "right" : "left", vertical: "middle", wrapText: true };
-                if (j === 1) c.numFmt = NUM;
-                else if (j >= 2) c.numFmt = (j - 2) % 2 === 0 && j < width - 2 ? QTY : (j === width - 2 ? QTY : NUM);
-                if (j >= 2) grand[j] = round2(grand[j] + v);
-            });
-            colorItemCell(it.getCell(r, 1), row.desc);
-            itemRows.push(r);
-            r += 1;
-        });
-    });
-    const totalRow = r;
-    for (let n = 1; n <= width; n++) {
-        const c = it.getCell(totalRow, n);
-        styleCell(c); c.font = { bold: true }; c.fill = GREY;
-        if (n === 1) c.value = "TOTAL";
-        else if (n >= 3) { c.value = itemRows.length ? { formula: `SUM(${col(n)}2:${col(n)}${totalRow - 1})`, result: grand[n - 1] } : 0; c.numFmt = (n - 3) % 2 === 0 && n < width ? QTY : (n === width - 1 ? QTY : NUM); }
-    }
-    it.views = [{ state: "frozen", ySplit: 1 }];
     return wb;
 }
 
-export async function downloadConsolidatedXlsx(booklets) {
-    const list = sortedBooklets(booklets);
+export async function downloadConsolidatedXlsx(booklets, preparedBy) {
     await loadScript(LIBS.exceljs);
-    const wb = buildConsolidatedWorkbook(window.ExcelJS, list);
+    const wb = buildConsolidatedWorkbook(window.ExcelJS, booklets, preparedBy);
     const buf = await wb.xlsx.writeBuffer();
     const url = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
     const a = document.createElement("a");
-    a.href = url; a.download = list.length ? `PR Consolidated ${list[0].s.firstPr}-${list[list.length - 1].s.lastPr}.xlsx` : "PR Consolidated.xlsx";
+    const lo = Math.min(...booklets.map(b => b.s.firstPr)), hi = Math.max(...booklets.map(b => b.s.lastPr));
+    a.href = url; a.download = booklets.length ? `PR Consolidated ${lo}-${hi}.xlsx` : "PR Consolidated.xlsx";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60 * 1000);
 }

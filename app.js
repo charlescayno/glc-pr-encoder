@@ -1,7 +1,7 @@
 import { downloadBookletPdf, viewBookletPdf, printBookletPdf, downloadSummaryXlsx, downloadConsolidatedXlsx } from "./export.js";
 import { renderSalesSheet } from "./sales-sheet.js";
 import { renderAnalytics } from "./analytics.js";
-import { dateFarFromBooklet, itemColor, markSummary, bookletSummary, summaryTSV, parseSheet, importChanges, skipMarked, withMarks, markLabel, normBank, changedSinceCheck, findDuplicate } from "./logic.js";
+import { dateFarFromBooklet, itemColor, markSummary, cutRange, bookletSummary, summaryTSV, parseSheet, importChanges, skipMarked, withMarks, markLabel, normBank, changedSinceCheck, findDuplicate } from "./logic.js";
 import { SHEET_0920 } from "./seed-sheet.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.9.0/firebase-app.js";
 import {
@@ -2599,18 +2599,18 @@ function renderImportDetail(parsed, ch) {
 $("importBtn").addEventListener("click", () => { $("importText").value = ""; importPreview(); $("importModal").classList.remove("hidden"); $("importText").focus(); });
 $("importClose").addEventListener("click", () => $("importModal").classList.add("hidden"));
 
-// ---- Consolidated XLSX: pick booklets, then one workbook (Summary / All Receipts / Item Totals) ----
-const CONSOLIDATED_DEFAULT = [55601, 55651, 56001, 56051, 56801, 56851, 57501, 57551, 57601, 57651, 57701, 57751, 57801, 57851, 57901]; // booklets ticked at first
-const bookEntriesOf = start => entries.filter(e => bookletStart(e.pr) === start);
+// ---- Consolidated XLSX: tick booklets, then one workbook (Summary tab + one tab per booklet: TOP sheet over the PR booklet log) ----
+// Fixed list of PR ranges (in this order). Only receipts and marks inside each range are exported.
+const CONSOLIDATED_RANGES = [[55601, 55650], [55651, 55700], [56001, 56050], [56051, 56100], [56801, 56850], [56851, 56900], [57501, 57509], [57551, 57596],
+    [57601, 57650], [57651, 57700], [57701, 57750], [57751, 57800], [57801, 57850], [57901, 57950], [57851, 57890]];
 function consolidatedChecked() { return [...$("consolidatedList").querySelectorAll("input:checked")].map(i => Number(i.value)); }
 function consolidatedInfo() { const n = consolidatedChecked().length; $("consolidatedInfo").textContent = `${n} booklet${n === 1 ? "" : "s"} selected`; $("consolidatedGo").disabled = !n; }
 function openConsolidated() {
-    const starts = bookletStarts(entries);
-    $("consolidatedList").innerHTML = starts.length ? starts.map(st => {
-        const es = bookEntriesOf(st), prs = es.map(e => Number(e.pr));
-        const done = es.every(e => e.checkedAt);
-        return `<label class="cons-row"><input type="checkbox" value="${st}"${CONSOLIDATED_DEFAULT.includes(st) ? " checked" : ""}> <b>${Math.min(...prs)}-${Math.max(...prs)}</b> <span class="cons-meta">${es.length} receipt${es.length === 1 ? "" : "s"}${done ? " &middot; verified" : ""}</span></label>`;
-    }).join("") : `<p class="modal-note">No receipts yet.</p>`;
+    $("consolidatedList").innerHTML = CONSOLIDATED_RANGES.map(([from, to], i) => {
+        const es = cutRange(entries, marks, from, to).entries;
+        const done = es.length && es.every(e => e.checkedAt);
+        return `<label class="cons-row"><input type="checkbox" value="${i}" checked> <b>${from}-${to}</b> <span class="cons-meta">${es.length ? `${es.length} receipt${es.length === 1 ? "" : "s"}${done ? " &middot; verified" : ""}` : "no receipts yet"}</span></label>`;
+    }).join("");
     consolidatedInfo();
     $("consolidatedModal").classList.remove("hidden");
 }
@@ -2621,9 +2621,15 @@ $("consolidatedAll").addEventListener("click", () => { $("consolidatedList").que
 $("consolidatedNone").addEventListener("click", () => { $("consolidatedList").querySelectorAll("input").forEach(i => { i.checked = false; }); consolidatedInfo(); });
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && !$("consolidatedModal").classList.contains("hidden")) $("consolidatedModal").classList.add("hidden"); });
 $("consolidatedGo").addEventListener("click", async () => {
-    const booklets = consolidatedChecked().map(st => { const bookEntries = bookEntriesOf(st); return { bookEntries, s: { ...bookletSummary(bookEntries), ...markSummary(marks, st) } }; });
+    const booklets = consolidatedChecked().map(i => {
+        const [from, to] = CONSOLIDATED_RANGES[i], start = bookletStart(from);
+        const cut = cutRange(entries, marks, from, to);
+        const saved = loadCashCount(start); // the cash count saved for the booklet (same as the booklet PDF / XLSX)
+        const counts = DENOMS.map(d => { const count = Number(saved[d.key]) || 0; return { value: d.value, kind: "", count, amount: round2(count * d.value) }; });
+        return { bookEntries: cut.entries, counts, s: { ...bookletSummary(cut.entries), ...markSummary(cut.marks, start), firstPr: from, lastPr: to } };
+    });
     if (!booklets.length) return;
-    try { await downloadConsolidatedXlsx(booklets); $("consolidatedModal").classList.add("hidden"); }
+    try { await downloadConsolidatedXlsx(booklets, PREPARED_BY); $("consolidatedModal").classList.add("hidden"); }
     catch (err) { console.error(err); toast("Could not create the file. Try again."); }
 });
 $("importText").addEventListener("input", importPreview);

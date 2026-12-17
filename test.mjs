@@ -709,32 +709,62 @@ assert.equal(normBank(undefined), '');
     assert.equal(old.mop + '|' + old.remarks + '|' + old.mopRef, 'Others|donated item|', 'old Others reference becomes the reason');
 }
 
-// ---- Consolidated XLSX: totals must add up across Summary, All Receipts and Item Totals ----
+// ---- Consolidated XLSX: Summary tab + one tab per booklet (TOP sheet over the booklet log), cut to the listed ranges ----
 if (typeof process !== "undefined" && process.versions && process.versions.node) {
     const { buildConsolidatedWorkbook } = await import("./export.js");
+    const { cutRange } = await import("./logic.js");
     const { createRequire } = await import("node:module");
     const ExcelJS = createRequire(import.meta.url)("./vendor/exceljs.min.js");
     const round2 = n => Math.round(n * 100) / 100;
-    const mk = (start, es, marks = []) => ({ bookEntries: es, s: { ...bookletSummary(es), ...markSummary(marks, start) } });
-    const b1 = mk(57901, [
+    const allEntries = [
         { id: "a", pr: 57901, date: "2026-11-02", buyer: "A", mop: "Cash", mopRef: "", items: [{ desc: "Real Talk", qty: 3, price: 25 }] },
         { id: "b", pr: 57902, date: "2026-11-02", buyer: "B", mop: "GCash", mopRef: "123", items: [{ desc: "Real Talk", qty: 2, price: 25 }, { desc: "Accountability Card", qty: 4, price: 2 }] },
-        { id: "c", pr: 57904, date: "2026-11-03", buyer: "C", mop: "Split", mopRef: "", payments: [{ method: "Cash", amount: 30 }, { method: "GCash", amount: 20, ref: "9" }], items: [{ desc: "Real Talk", qty: 2, price: 25 }] },
-    ], [{ pr: 57903, status: "void" }]);
-    const b2 = mk(57851, [{ id: "d", pr: 57851, date: "2026-10-30", buyer: "D", mop: "Cash", mopRef: "", items: [{ desc: "Accountability Card", qty: 10, price: 2 }] }]);
-    const wb = buildConsolidatedWorkbook(ExcelJS, [b1, b2]); // given out of order on purpose
+        { id: "c", pr: 57904, date: "2026-11-03", buyer: "C", mop: "Split", mopRef: "", payments: [{ method: "Cash", amount: 30 }, { method: "GCash", amount: 20, ref: "9" }], items: [{ desc: "Real Talk", qty: 2, price: 25 }], checkedAt: 1 },
+        { id: "d", pr: 57851, date: "2026-10-30", buyer: "D", mop: "Cash", mopRef: "", items: [{ desc: "Accountability Card", qty: 10, price: 2 }] },
+        { id: "e", pr: 57895, date: "2026-10-31", buyer: "E", mop: "Cash", mopRef: "", items: [{ desc: "Real Talk", qty: 1, price: 25 }] }, // outside 57851-57890
+    ];
+    const allMarks = [{ pr: 57903, status: "void" }, { pr: 57899, status: "unused" }];
+    const mk = ([from, to]) => {
+        const cut = cutRange(allEntries, allMarks, from, to);
+        const start = Math.floor((from - 1) / 50) * 50 + 1;
+        const counts = [{ value: 100, kind: "", count: 2, amount: 200 }];
+        return { bookEntries: cut.entries, counts, s: { ...bookletSummary(cut.entries), ...markSummary(cut.marks, start), firstPr: from, lastPr: to } };
+    };
+    const b1 = mk([57901, 57950]), b2 = mk([57851, 57890]); // the given order is kept (57901 before 57851)
+    assert.equal(b2.bookEntries.length + "|" + b2.s.unused.length, "1|0", "cut drops receipts and marks outside the range");
+    const wb = buildConsolidatedWorkbook(ExcelJS, [b1, b2]);
+    assert.equal(wb.worksheets.map(w => w.name).join(","), "Summary,57901-57950,57851-57890", "Summary first, then one tab per range, in the given order");
     const val = c => (c && c.value && typeof c.value === "object" && "result" in c.value) ? c.value.result : (c ? c.value : null);
     const sm = wb.getWorksheet("Summary");
-    assert.equal(sm.getCell("A2").value + "|" + sm.getCell("A3").value, "57851-57851|57901-57904", "booklets sorted by PR number, range = encoded numbers");
+    assert.equal(sm.getCell("A2").value + "|" + sm.getCell("A3").value, "57901-57950|57851-57890");
     const cash = round2(b1.s.cash.total + b2.s.cash.total), online = round2(b1.s.online.total + b2.s.online.total);
     assert.equal(val(sm.getCell("C4")) + "|" + val(sm.getCell("D4")), cash + "|" + online, "summary footer totals");
     assert.equal(val(sm.getCell("E4")), round2(cash + online), "total sales");
-    assert.equal(sm.getCell("G3").value, 1, "void count");
-    const ar = wb.getWorksheet("All Receipts");
-    let rows = 0, lineTotal = 0; ar.eachRow((r, n) => { if (n > 1 && typeof r.getCell(8).value === "number") { rows++; lineTotal = round2(lineTotal + r.getCell(8).value); } });
-    assert.equal(lineTotal, round2(cash + online), "every receipt line is listed and adds up to total sales");
-    const it = wb.getWorksheet("Item Totals");
-    let last = it.rowCount; assert.equal(it.getCell(last, 1).value, "TOTAL");
-    assert.equal(val(it.getCell(last, 4)) + "|" + val(it.getCell(last, 6)) + "|" + val(it.getCell(last, 8)), cash + "|" + online + "|" + round2(cash + online), "item totals match the summary");
+    assert.equal(sm.getCell("G2").value, 1, "void count");
+    // every booklet tab: TOP sheet first (PR No. line, CASH band), the booklet log after it, with the same totals
+    for (const [name, b] of [["57901-57950", b1], ["57851-57890", b2]]) {
+        const ws = wb.getWorksheet(name);
+        assert.equal(ws.getCell("A1").value, `PR No.: ${name}`, name + " TOP sheet header");
+        assert.equal(ws.getCell("A3").value, "CASH", name + " TOP sheet starts with CASH");
+        assert.equal(ws.getCell("A3").isMerged, true, "band row merged");
+        let log = 0, tops = [], salesLine = null, cashLine = null, counted = null, lineSum = 0;
+        ws.eachRow((r, n) => {
+            const a = r.getCell(1).value;
+            if (a === "DATE") log = n;
+            if (!log && a === "TOTAL") tops.push(val(r.getCell(7)));
+            if (log && n > log && typeof r.getCell(7).value === "number" && r.getCell(2).value !== "Cash Sales") lineSum = round2(lineSum + r.getCell(7).value);
+            if (a === "Cash Sales") cashLine = val(r.getCell(4));
+            if (a === "Total Sales") salesLine = val(r.getCell(4));
+            if (r.getCell(6).value === "TOTAL COUNTED") counted = val(r.getCell(8));
+        });
+        assert.equal(log > 0, true, name + " has the booklet log below the TOP sheet");
+        assert.equal(tops[0], b.s.cash.total, name + " TOP sheet cash total");
+        assert.equal(cashLine, b.s.cash.total, name + " log cash total equals TOP sheet");
+        assert.equal(salesLine, round2(b.s.cash.total + b.s.online.total), name + " total sales");
+        assert.equal(counted, 200, name + " cash count included");
+        const labels = []; ws.eachRow(r => labels.push(String(r.getCell(1).value || "")));
+        assert.equal(["Prepared By: Ynah Orgasan", "Checked By:", "Received By:"].every(l => labels.includes(l)), true, name + " signature lines");
+    }
+    assert.equal(wb.getWorksheet("57901-57950").getCell("A1").value !== null, true);
     console.log("consolidated export tests passed");
 }

@@ -697,6 +697,12 @@ export function compressRanges(nums) {
     return out.join(', ');
 }
 
+// Receipts and void / not-used marks whose PR number is inside from..to (used to export part of a booklet, e.g. 57501-57509).
+export function cutRange(entries, marks, from, to) {
+    const inside = x => Number(x.pr) >= from && Number(x.pr) <= to;
+    return { entries: entries.filter(inside), marks: (marks || []).filter(inside) };
+}
+
 // Void / not-used numbers of one booklet, as ready-to-show text ('' when none).
 export function markSummary(marks, start) {
     const inBook = marks.filter(m => bookletStart(m.pr) === start);
